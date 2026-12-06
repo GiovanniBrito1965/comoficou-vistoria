@@ -103,7 +103,7 @@ p{margin:0}
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p1-08';
+const VERSAO_APP = 'p1-09';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -868,6 +868,8 @@ async function gerarLaudo(vid){
   };
   const qtdTxt = (i, r) => i.qtd > 1 ? 'contados ' + (r && r.q != null ? r.q : r && r.e ? i.qtd : '?') + ' de ' + i.qtd : '';
   const tipoNome = nomeTipo(v);
+  const CURTO = {entrada: 'Entrada', anual: 'Periódica', encerramento: 'Encerramento'};
+  const rotAntes = ref ? CURTO[ref.tipo] : 'Antes', rotAgora = CURTO[v.tipo];
 
   /* ---------- página 1: dados e resumo ---------- */
   y = 42;
@@ -887,7 +889,7 @@ async function gerarLaudo(vid){
   caixas.forEach(([t, n], k) => { const x = M + k * (cw + gap); doc.setDrawColor(linha[0], linha[1], linha[2]); doc.setFillColor(255,255,255); doc.roundedRect(x, y, cw, 17, 2, 2, 'FD'); rotulo(t, x + 3, y + 5.5, ['Pioraram','Faltando','Não conferidos'].includes(t) && n ? [154,74,11] : mut); fonte(15, 'b'); cor(ink); doc.text(String(n), x + 3, y + 13.5); });
   y += 24;
   fonte(9, 'n'); cor(mut);
-  for (const l of doc.splitTextToSize(ref ? 'Cada item foi comparado com a vistoria anterior. Nos itens com foto anterior, as duas fotos aparecem lado a lado. Abaixo de cada foto estão a data e a hora em que ela foi tirada.' : 'Registro do estado de cada item no início do contrato de administração. Esta vistoria é a referência para as próximas. Abaixo de cada foto estão a data e a hora em que ela foi tirada.', L)) { doc.text(l, M, y); y += 4.3; }
+  for (const l of doc.splitTextToSize(ref ? (v.tipo === 'encerramento' ? 'Cada item foi comparado com a vistoria de entrada, referência do contrato.' : 'Cada item foi comparado com a vistoria anterior.') + ' Nos itens com foto anterior, as duas fotos aparecem lado a lado: à esquerda a ' + (ref ? nomeTipo(ref).toLowerCase() : 'anterior') + ', à direita a atual. Abaixo de cada foto estão a data e a hora em que ela foi tirada.' : 'Registro do estado de cada item no início do contrato de administração. Esta vistoria é a referência para as próximas. Abaixo de cada foto estão a data e a hora em que ela foi tirada.', L)) { doc.text(l, M, y); y += 4.3; }
   const difs = linhas.filter(l => ref && relevante(l.sit));
   if (difs.length) { y += 5; fonte(13, 'serif'); cor(ink); doc.text('Diferenças encontradas', M, y); y += 6;
     for (const l of difs) { precisa(6); fonte(9.5, 'n'); cor(ink); const cat = (v.classif || {})[l.i.id] ?? (l.sit === 'faltando' ? 'faltando' : '');
@@ -909,7 +911,7 @@ async function gerarLaudo(vid){
       const det = [qtdTxt(i, r), r.o ? 'Obs.: ' + r.o : ''].filter(Boolean).join(' · ');
       const notas = [];
       if (ref && l.mud) notas.push((l.mud.tipo === 'incluido' ? 'Incluído' : 'Substituído') + ' no inventário em ' + dataBR(l.mud.data) + (l.mud.motivo ? ' (' + l.mud.motivo + ')' : '') + '. Não é divergência.');
-      else if (ref && l.antes && l.antes.e) notas.push('Anterior: ' + l.antes.e + (i.qtd > 1 ? ', ' + (l.antes.q ?? i.qtd) + ' de ' + i.qtd : '') + (l.sit !== 'igual' ? ' · ' + SIT[l.sit] : ' · sem alteração') + (relevante(l.sit) && l.sit !== 'nao_conferido' ? (cl => cl === SIT[l.sit] ? '' : ' · ' + cl)(CATS[(v.classif || {})[i.id] ?? (l.sit === 'faltando' ? 'faltando' : '')]) : ''));
+      else if (ref && l.antes && l.antes.e) notas.push((ref.tipo === 'entrada' ? 'Na entrada: ' : 'Na periódica anterior: ') + l.antes.e + (i.qtd > 1 ? ', ' + (l.antes.q ?? i.qtd) + ' de ' + i.qtd : '') + (l.sit !== 'igual' ? ' · ' + SIT[l.sit] : ' · sem alteração') + (relevante(l.sit) && l.sit !== 'nao_conferido' ? (cl => cl === SIT[l.sit] ? '' : ' · ' + cl)(CATS[(v.classif || {})[i.id] ?? (l.sit === 'faltando' ? 'faltando' : '')]) : ''));
       const comparar2 = !!fA; const fotosLinha = comparar2 ? 2 : Math.min(fNs.length, 2);
       const bw = (L - 6) / 2, bh = bw * 0.72;
       const nLinhasFoto = comparar2 ? 1 : Math.ceil(fNs.length / 2);
@@ -928,11 +930,11 @@ async function gerarLaudo(vid){
       for (const n of notas) { y += 4.4; fonte(8.5, 'n'); cor(relevante(l.sit) ? [154,74,11] : mut); doc.text(doc.splitTextToSize(n, L)[0], M, y); }
       y += 3.5;
       if (comparar2) {
-        foto(fA, M, y, bw, bh, 'Antes · ' + quandoFoto(fA));
-        if (fNs[0]) foto(fNs[0], M + bw + 6, y, bw, bh, 'Agora · ' + quandoFoto(fNs[0]));
-        else { doc.setDrawColor(200,194,181); doc.setLineDashPattern([1,1], 0); doc.rect(M + bw + 6, y, bw, bh); doc.setLineDashPattern([], 0); fonte(8, 'n'); cor(mut); doc.text('Sem foto nesta vistoria', M + bw + 6 + bw/2, y + bh/2, {align: 'center'}); }
+        foto(fA, M, y, bw, bh, rotAntes + ' · ' + quandoFoto(fA));
+        if (fNs[0]) foto(fNs[0], M + bw + 6, y, bw, bh, rotAgora + ' · ' + quandoFoto(fNs[0]));
+        else { doc.setDrawColor(200,194,181); doc.setLineDashPattern([1,1], 0); doc.rect(M + bw + 6, y, bw, bh); doc.setLineDashPattern([], 0); fonte(8, 'n'); cor(mut); doc.text('Sem foto nesta vistoria (' + rotAgora.toLowerCase() + ')', M + bw + 6 + bw/2, y + bh/2, {align: 'center'}); }
         y += bh + 7;
-        for (let k = 1; k < fNs.length; k += 2) { precisa(bh + 8); foto(fNs[k], M, y, bw, bh, 'Agora · ' + quandoFoto(fNs[k])); if (fNs[k+1]) foto(fNs[k+1], M + bw + 6, y, bw, bh, 'Agora · ' + quandoFoto(fNs[k+1])); y += bh + 7; }
+        for (let k = 1; k < fNs.length; k += 2) { precisa(bh + 8); foto(fNs[k], M, y, bw, bh, rotAgora + ' · ' + quandoFoto(fNs[k])); if (fNs[k+1]) foto(fNs[k+1], M + bw + 6, y, bw, bh, rotAgora + ' · ' + quandoFoto(fNs[k+1])); y += bh + 7; }
       } else {
         for (let k = 0; k < fNs.length; k += 2) { precisa(bh + 8); foto(fNs[k], M, y, bw, bh, quandoFoto(fNs[k])); if (fNs[k+1]) foto(fNs[k+1], M + bw + 6, y, bw, bh, quandoFoto(fNs[k+1])); y += bh + 7; }
       }

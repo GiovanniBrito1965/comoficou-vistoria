@@ -105,7 +105,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p1-10';
+const VERSAO_APP = 'p1-11';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -626,6 +626,7 @@ function progresso(t){ let total = 0, feitos = 0, fotos = 0; for (const c of t.p
 async function detalheImovel(imv, aba){
   const vs = vistoriasDe(imv.id); const vc = emCampo(imv.id);
   const prox = proximoTipo(imv.id);
+  const encerrado = vs.find(v => v.tipo === 'encerramento' && v.status === 'concluida');
   const sp = entradaConcluida(imv.id) ? situacaoPeriodica(imv) : null;
   let corpo = '';
   if (aba === 'linha') {
@@ -635,7 +636,8 @@ async function detalheImovel(imv, aba){
     for (const m of imv.mudancas || []) ev.push({d: m.data, h: `<b>${m.tipo === 'periodo' ? 'Contrato' : 'Inventário'}: ${esc(m.texto)}</b><span class="small mut">${esc(m.comodo)}</span>`});
     ev.sort((a,b) => (a.d||'').localeCompare(b.d||''));
     corpo = (ev.length ? ev.map(e => `<div class="tl"><span class="lbl" style="padding-top:3px">${dataBR(e.d)}</span><div class="pilha" style="gap:2px">${e.h}</div></div>`).join('') : '<p class="mut" style="padding:12px 0">Nenhum registro ainda.</p>')
-      + (vc ? `<div class="aviso small" style="margin-top:14px">${vc.status === 'em_campo' ? 'Há uma vistoria em campo. Receba a devolução antes de começar outra.' : 'Há uma devolução recebida para conferir e concluir.'}</div>`
+      + (encerrado ? `<div class="aviso info pilha" style="margin-top:16px"><b>Contrato encerrado em ${dataBR(encerrado.concluidaEm)}</b><span class="small">A vistoria de encerramento foi concluída. Não há próximas vistorias para este imóvel.</span></div>` : '')
+      + (encerrado ? '' : vc ? `<div class="aviso small" style="margin-top:14px">${vc.status === 'em_campo' ? 'Há uma vistoria em campo. Receba a devolução antes de começar outra.' : 'Há uma devolução recebida para conferir e concluir.'}</div>`
          : `<div class="card pilha" style="margin-top:16px"><h3>Próxima: ${esc(prox === 'anual' ? nomeTipo({tipo: 'anual', periodo: imv.periodicidade}) : TIPOS[prox])}${sp && sp.d ? ' · até ' + dataBR(sp.d.toISOString()) : ''}</h3><p class="small mut">${prox === 'entrada' ? 'Registra o estado de cada item. Vira a referência do contrato.' : 'Compara com a vistoria anterior.'}</p>
            <div class="grade2"><label class="campo">Tipo<select id="nv-tipo">${(prox === 'entrada' ? ['entrada'] : ['anual','encerramento']).map(t => `<option value="${t}">${t === 'anual' ? nomeTipo({tipo: 'anual', periodo: imv.periodicidade}) : TIPOS[t]}</option>`).join('')}</select></label><label class="campo">Vistoriador(a)<input id="nv-quem" placeholder="Nome"></label></div>
            <div><button class="btn" data-a="novaVistoria" data-id="${imv.id}" ${itensAtivos(imv).length ? '' : 'disabled'}>Preparar e enviar ao vistoriador</button></div>${itensAtivos(imv).length ? '' : '<p class="small warn">O inventário está vazio.</p>'}</div>`);
@@ -646,7 +648,7 @@ async function detalheImovel(imv, aba){
         ${c.itens.filter(i => !i.retiradoEm).map(i => `<div class="it"><span>${esc(i.nome)}${i.qtd > 1 ? ` <span class="mut">· ${i.qtd} un</span>` : ''}${i.incluidoEm && reg ? ` <span class="tag b">incluído ${dataBR(i.incluidoEm)}</span>` : ''}${i.substituidoEm ? ` <span class="tag b">substituído ${dataBR(i.substituidoEm)}</span>` : ''}</span>${trav ? '' : `<span class="linha"><button class="btn btn-l" data-a="qtdItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">Qtd</button>${reg ? `<button class="btn btn-l" data-a="substItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">Substituir</button>` : ''}<button class="btn btn-l" data-a="rmItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">${reg ? 'Retirar' : 'Remover'}</button></span>`}</div>`).join('') || '<div class="it mut">Sem itens.</div>'}</div>`).join('')}
       ${trav ? '' : `<div class="linha"><button class="btn btn-o" data-a="addComodo" data-id="${imv.id}">+ Cômodo</button></div>`}`;
   }
-  const perSel = `<label class="campo" style="flex-direction:row;align-items:center;gap:8px;margin-top:6px">Vistoria periódica:<select data-c="periodo" data-id="${imv.id}" style="min-height:36px;padding:4px 8px">${Object.entries(PERIODOS).map(([k,o]) => `<option value="${k}" ${k === (imv.periodicidade || 'anual') ? 'selected' : ''}>${o.n}</option>`).join('')}</select>${sp ? `<span class="small ${sp.cls}">${esc(sp.txt)}</span>` : ''}</label>`;
+  const perSel = encerrado ? `<p class="small mut" style="margin-top:6px">Contrato encerrado em ${dataBR(encerrado.concluidaEm)}</p>` : `<label class="campo" style="flex-direction:row;align-items:center;gap:8px;margin-top:6px">Vistoria periódica:<select data-c="periodo" data-id="${imv.id}" style="min-height:36px;padding:4px 8px">${Object.entries(PERIODOS).map(([k,o]) => `<option value="${k}" ${k === (imv.periodicidade || 'anual') ? 'selected' : ''}>${o.n}</option>`).join('')}</select>${sp ? `<span class="small ${sp.cls}">${esc(sp.txt)}</span>` : ''}</label>`;
   return `<div class="pilha" style="gap:2px"><h1 style="font-size:30px">${esc(imv.nome)}</h1><p class="mut small">${[imv.endereco, imv.proprietario && 'proprietário(a) ' + imv.proprietario, imv.contratoDesde && 'contrato desde ' + dataBR(imv.contratoDesde + 'T12:00')].filter(Boolean).map(esc).join(' · ')}</p>${perSel}</div>
     <div class="abas" role="tablist"><button class="aba ${aba === 'linha' ? 'sel' : ''}" role="tab" aria-selected="${aba === 'linha'}" data-a="ir" data-v="carteira" data-id="${imv.id}" data-aba="linha">Linha do tempo</button><button class="aba ${aba === 'inv' ? 'sel' : ''}" role="tab" aria-selected="${aba === 'inv'}" data-a="ir" data-v="carteira" data-id="${imv.id}" data-aba="inv">Inventário (${itensAtivos(imv).length})</button></div>${corpo}`;
 }

@@ -86,16 +86,24 @@ p{margin:0}
 .hide{display:none!important}
 @media (max-width:700px){.princ{padding:16px}.lado{max-width:none;border-right:0;border-bottom:1px solid var(--line)}.tl{grid-template-columns:90px minmax(0,1fr)}.top{padding:8px 14px}}
 @media print{.top,.proto{display:none}}
+.cam{position:fixed;inset:0;background:#000;z-index:30;display:flex;flex-direction:column}
+.cam video{flex:1;min-height:0;width:100%;object-fit:contain;background:#000}
+.cam-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px calc(18px + env(safe-area-inset-bottom));background:#111;color:#fff}
+.cam-bar .btn-l{color:#fff}
+.disparo{width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #111;cursor:pointer}
+.disparo[disabled]{opacity:.4}
+.cam-tit{padding:10px 16px;background:#111;color:#fff;font-size:14px}
 </style>
 </head>
 <body>
 <div class="proto">Protótipo · use só com dados de teste</div>
 <div id="app"><div class="vazio">Carregando…</div></div>
 <div id="toast" class="toast hide" role="status" aria-live="polite"></div>
+<div id="cam" class="cam hide" role="dialog" aria-label="Câmera"><div class="cam-tit" id="cam-tit">Foto</div><video id="cam-v" playsinline autoplay muted></video><div class="cam-bar"><button class="btn btn-l" data-a="camFechar">Cancelar</button><button class="disparo" id="cam-disparo" data-a="camFoto" aria-label="Tirar foto"></button><span style="width:80px" class="small" id="cam-info"></span></div></div>
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p1-02';
+const VERSAO_APP = 'p1-03';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -251,7 +259,7 @@ async function medir(oque, b, extra){ await DB.put('medicoes', {id: uid(), quand
 /* ============ Estado da tela ============ */
 const S = { papel: null, view: null, p: {}, imoveis: [], vistorias: [], tarefas: [] };
 async function recarregar(){ S.imoveis = (await DB.all('imoveis')).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')); S.vistorias = await DB.all('vistorias'); S.tarefas = (await DB.all('tarefas')).sort((a,b)=>(b.abertaEm||'').localeCompare(a.abertaEm||'')); }
-async function ir(view, p = {}){ const mesma = S.view === view && JSON.stringify(p) === JSON.stringify(S.p); const y = window.scrollY; S.view = view; S.p = p; await render(); window.scrollTo(0, mesma ? y : 0); }
+async function ir(view, p = {}){ const mesma = S.view === view && JSON.stringify(p) === JSON.stringify(S.p); const y = window.scrollY; S.view = view; S.p = p; await render(); window.scrollTo(0, mesma ? y : 0); lembrarTela(); }
 async function render(){ await recarregar(); const v = VIEWS[S.view] || VIEWS.inicio; $('#app').innerHTML = await v(S.p); hidratarFotos(); }
 
 /* ============ Regras de negócio ============ */
@@ -520,7 +528,7 @@ const VIEWS = {
         <div class="est">${ESTADOS.map(e => `<button aria-pressed="${r.e === e}" data-a="estado" data-id="${t.id}" data-item="${i.id}" data-v="${e}">${e}</button>`).join('')}</div>
         ${i.qtd > 1 || (a && a.q > 1) ? `<label class="campo">Quantidade encontrada (esperado ${a ? (a.q ?? i.qtd) : i.qtd})<input type="number" inputmode="numeric" min="0" value="${r.q ?? (a ? (a.q ?? i.qtd) : i.qtd)}" data-c="qtd" data-id="${t.id}" data-item="${i.id}"></label>` : ''}
         <label class="campo">Observação<input value="${esc(r.o || '')}" placeholder="Ex.: porta com folga" data-c="obs" data-id="${t.id}" data-item="${i.id}"></label>
-        <div class="linha"><div class="thumbs">${(r.f || []).map(f => `<img data-foto="${f}" alt="Foto">`).join('')}</div><label class="fotobtn">Foto<input type="file" accept="image/*" class="hide" data-c="foto" data-id="${t.id}" data-item="${i.id}"></label></div>
+        <div class="linha"><div class="thumbs">${(r.f || []).map(f => `<img data-foto="${f}" alt="Foto">`).join('')}</div>${temCamera() ? `<button class="fotobtn" data-a="camItem" data-id="${t.id}" data-item="${i.id}" data-n="${esc(i.nome)}">Câmera</button><label class="btn btn-l">Galeria<input type="file" accept="image/*" class="hide" data-c="foto" data-id="${t.id}" data-item="${i.id}"></label>` : `<label class="fotobtn">Foto<input type="file" accept="image/*" class="hide" data-c="foto" data-id="${t.id}" data-item="${i.id}"></label>`}</div>
         ${(piorou || menos) && !(r.f || []).length ? `<p class="small warn">Mudou desde a vistoria anterior. Tire uma foto.</p>` : ''}</div>`; }).join('');
     const sugs = t.sug.filter(s => s.comodoId === c.id).map(s => `<div class="citem"><div style="font-weight:600">${esc(s.nome)} <span class="tag b">sugestão</span></div>${s.obs ? `<div class="small mut">${esc(s.obs)}</div>` : ''}<div class="thumbs">${(s.f||[]).map(f => `<img data-foto="${f}" alt="">`).join('')}</div><div><button class="btn btn-l" data-a="apagarSug" data-id="${t.id}" data-sid="${s.id}">Remover sugestão</button></div></div>`).join('');
     const temAnt = c.itens.some(i => i.ant && !(t.res[i.id] && t.res[i.id].e));
@@ -530,7 +538,7 @@ const VIEWS = {
       ${itens}${sugs}
       <div class="card pilha"><h3>Item fora do inventário?</h3><p class="small mut">Encontrou algo que não está na lista? Sugira ao escritório, que decide se entra.</p>
         <label class="campo">Nome do item<input id="sug-nome" placeholder="Ex.: Rede de descanso"></label><label class="campo">Observação<input id="sug-obs"></label>
-        <div class="linha"><label class="fotobtn">Foto (opcional)<input type="file" accept="image/*" class="hide" id="sug-foto"></label><button class="btn btn-o" data-a="sugerir" data-id="${t.id}" data-c="${c.id}">Sugerir ao escritório</button></div></div>
+        <div class="linha">${temCamera() ? `<button class="fotobtn" data-a="camSug">Câmera</button>` : ''}<label class="${temCamera() ? 'btn btn-l' : 'fotobtn'}">${temCamera() ? 'Galeria' : 'Foto (opcional)'}<input type="file" accept="image/*" class="hide" id="sug-foto"></label><span class="small ok hide" id="sug-ok">Foto anexada</span><button class="btn btn-o" data-a="sugerir" data-id="${t.id}" data-c="${c.id}">Sugerir ao escritório</button></div></div>
       <div class="fixo">${prox ? `<button class="btn" data-a="ir" data-v="comodo" data-id="${t.id}" data-c="${prox.id}">Próximo: ${esc(prox.nome)}</button>` : `<button class="btn" data-a="ir" data-v="tarefa" data-id="${t.id}">Voltar aos cômodos</button>`}</div></div>`;
   },
 
@@ -574,6 +582,40 @@ async function detalheImovel(imv, aba){
   return `<div class="pilha" style="gap:2px"><h1 style="font-size:30px">${esc(imv.nome)}</h1><p class="mut small">${[imv.endereco, imv.proprietario && 'proprietário(a) ' + imv.proprietario, imv.contratoDesde && 'contrato desde ' + dataBR(imv.contratoDesde + 'T12:00')].filter(Boolean).map(esc).join(' · ')}</p></div>
     <div class="abas" role="tablist"><button class="aba ${aba === 'linha' ? 'sel' : ''}" role="tab" aria-selected="${aba === 'linha'}" data-a="ir" data-v="carteira" data-id="${imv.id}" data-aba="linha">Linha do tempo</button><button class="aba ${aba === 'inv' ? 'sel' : ''}" role="tab" aria-selected="${aba === 'inv'}" data-a="ir" data-v="carteira" data-id="${imv.id}" data-aba="inv">Inventário (${itensAtivos(imv).length})</button></div>${corpo}`;
 }
+
+/* ============ Câmera dentro do app ============ */
+// No Android, abrir o app da câmera pode fazer o sistema fechar a aba do navegador (falta de memória).
+// Com a câmera dentro da página, o navegador não sai da tela.
+const temCamera = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext;
+const CAM = {stream: null, alvo: null};
+async function abrirCamera(alvo, titulo){
+  CAM.alvo = alvo; $('#cam-tit').textContent = titulo || 'Foto'; $('#cam-info').textContent = '';
+  try {
+    CAM.stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1440}}});
+  } catch(e){ toast('Não foi possível abrir a câmera (' + (e.name === 'NotAllowedError' ? 'permissão negada' : e.name) + '). Use Galeria.', 6000); CAM.alvo = null; return; }
+  const v = $('#cam-v'); v.srcObject = CAM.stream; $('#cam').classList.remove('hide'); $('#cam-disparo').disabled = false;
+  try { await v.play(); } catch(e){}
+}
+function fecharCamera(){ if (CAM.stream) CAM.stream.getTracks().forEach(t => t.stop()); CAM.stream = null; const v = $('#cam-v'); v.srcObject = null; $('#cam').classList.add('hide'); }
+async function capturarCamera(){
+  const v = $('#cam-v'); if (!v.videoWidth) { toast('Aguarde a câmera abrir.'); return null; }
+  $('#cam-disparo').disabled = true;
+  const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext('2d').drawImage(v, 0, 0);
+  const bruto = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.9));
+  return reduzir(bruto, FOTO_MAX, FOTO_Q);
+}
+async function guardarFotoItem(tid, item, red){
+  const t = await DB.get('tarefas', tid); if (t.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); return; }
+  const fid = await salvarFoto(red.blob, {w: red.w, h: red.h, origem: 'campo', tarefaId: t.id});
+  const r = t.res[item] = t.res[item] || {}; r.f = (r.f || []).concat(fid); await DB.put('tarefas', t);
+  toast('Foto salva (' + bytes(red.blob.size) + ').');
+}
+let fotoSugPendente = null;
+// Lembra a tela do campo, para voltar ao mesmo cômodo se o navegador recarregar a página.
+function lembrarTela(){ try { if (S.papel === 'campo' && ['tarefa','comodo','devolver'].includes(S.view)) localStorage.setItem('vv-ultima-tela', JSON.stringify({view: S.view, p: S.p, y: window.scrollY, em: Date.now()})); } catch(e){} }
+window.addEventListener('pagehide', lembrarTela);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') lembrarTela(); });
+document.addEventListener('click', e => { const inp = e.target.closest('label') && e.target.closest('label').querySelector('input[type=file]'); if (inp && S.papel === 'campo') { lembrarTela(); try { localStorage.setItem('vv-foto-pendente', String(Date.now())); } catch(err){} } }, true);
 
 /* ============ Ações ============ */
 async function salvarImovelAtual(imv){ await DB.put('imoveis', imv); await backupAuto(); }
@@ -659,8 +701,16 @@ const A = {
   async sugerir(d){
     const nome = $('#sug-nome').value.trim(); if (!nome) { toast('Escreva o nome do item.'); return; }
     const t = await DB.get('tarefas', d.id); const s = {id: uid(), comodoId: d.c, nome, obs: $('#sug-obs').value.trim(), f: []};
-    const arq = $('#sug-foto').files[0]; if (arq) { const red = await reduzir(arq, FOTO_MAX, FOTO_Q); s.f.push(await salvarFoto(red.blob, {w: red.w, h: red.h, origem: 'campo', tarefaId: t.id})); }
+    const arq = $('#sug-foto').files[0]; const red = fotoSugPendente || (arq ? await reduzir(arq, FOTO_MAX, FOTO_Q) : null); if (red) s.f.push(await salvarFoto(red.blob, {w: red.w, h: red.h, origem: 'campo', tarefaId: t.id})); fotoSugPendente = null;
     t.sug.push(s); await DB.put('tarefas', t); toast('Sugestão registrada.'); await render();
+  },
+  async camItem(d){ await abrirCamera({tipo: 'item', id: d.id, item: d.item}, d.n); },
+  async camSug(){ await abrirCamera({tipo: 'sug'}, 'Foto da sugestão'); },
+  async camFechar(){ fecharCamera(); },
+  async camFoto(){
+    const red = await capturarCamera(); if (!red) return; const alvo = CAM.alvo; fecharCamera();
+    if (alvo.tipo === 'item') { await guardarFotoItem(alvo.id, alvo.item, red); await render(); }
+    else { fotoSugPendente = red; const ok = $('#sug-ok'); if (ok) ok.classList.remove('hide'); toast('Foto anexada à sugestão.'); }
   },
   async reabrir(d){ if (!confirm('Reabrir para corrigir? Depois gere e envie o pacote de novo; o anterior deixa de valer.')) return; const t = await DB.get('tarefas', d.id); t.status = 'aberta'; await DB.put('tarefas', t); await render(); },
   async apagarSug(d){ const t = await DB.get('tarefas', d.id); t.sug = t.sug.filter(s => s.id !== d.sid); await DB.put('tarefas', t); await render(); },
@@ -688,7 +738,7 @@ const C = {
   async qtd(d, el){ const t = await DB.get('tarefas', d.id); if (t.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const r = t.res[d.item] = t.res[d.item] || {}; r.q = Math.max(0, parseInt(el.value, 10) || 0); await DB.put('tarefas', t); },
   async obs(d, el){ const t = await DB.get('tarefas', d.id); if (t.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const r = t.res[d.item] = t.res[d.item] || {}; r.o = el.value.trim(); await DB.put('tarefas', t); },
   async foto(d, el){
-    const arq = el.files[0]; if (!arq) return; toast('Salvando a foto…');
+    try { localStorage.removeItem('vv-foto-pendente'); } catch(e){} const arq = el.files[0]; if (!arq) return; toast('Salvando a foto…');
     try { const t0 = await DB.get('tarefas', d.id); if (t0.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const red = await reduzir(arq, FOTO_MAX, FOTO_Q); const t = await DB.get('tarefas', d.id); const fid = await salvarFoto(red.blob, {w: red.w, h: red.h, origem: 'campo', tarefaId: t.id}); const r = t.res[d.item] = t.res[d.item] || {}; r.f = (r.f || []).concat(fid); await DB.put('tarefas', t); toast('Foto salva (' + bytes(red.blob.size) + ').'); }
     catch(e){ toast('Não foi possível ler a foto.'); }
     await render();
@@ -824,7 +874,13 @@ window.addEventListener('hashchange', () => tratarHash());
   try { await DB.abrir(); } catch(e){ $('#app').innerHTML = '<div class="estreito"><h1>Não foi possível abrir o banco de dados</h1><p>Se estiver em navegação privada, abra numa janela normal.</p></div>'; return; }
   S.papel = (await DB.kv('papel')) || null;
   if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch(e){} }
-  if (!(await tratarHash())) await ir('inicio');
+  if (!(await tratarHash())) {
+    let ult = null; try { ult = JSON.parse(localStorage.getItem('vv-ultima-tela') || 'null'); } catch(e){}
+    if (S.papel === 'campo' && ult && Date.now() - ult.em < 6 * 3600e3 && ult.p && (await DB.get('tarefas', ult.p.id))) { await ir(ult.view, ult.p); window.scrollTo(0, ult.y || 0); }
+    else await ir('inicio');
+    let pend = null; try { pend = localStorage.getItem('vv-foto-pendente'); localStorage.removeItem('vv-foto-pendente'); } catch(e){}
+    if (S.papel === 'campo' && pend && Date.now() - Number(pend) < 15 * 60e3) toast('O celular fechou o navegador antes de salvar a foto. Tente de novo pelo botão Câmera.', 8000);
+  }
   if (S.papel === 'escritorio') { const dias = await diasSemBackup(); const nImv = (await DB.all('imoveis')).length; if (nImv && (dias == null || dias >= 3)) toast(dias == null ? 'Nenhum backup feito ainda. Vá em Ajustes.' : dias + ' dias sem backup. Vá em Ajustes.', 6000); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

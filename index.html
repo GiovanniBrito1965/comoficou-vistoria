@@ -99,11 +99,13 @@ p{margin:0}
 <div class="proto">Protótipo · use só com dados de teste</div>
 <div id="app"><div class="vazio">Carregando…</div></div>
 <div id="toast" class="toast hide" role="status" aria-live="polite"></div>
+<script id="fflate">/*! fflate 0.8.2 | (c) 2023 Arjun Barrett | MIT License | github.com/101arrowz/fflate */
+var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescriptor;var Or=Object.getOwnPropertyNames;var qr=Object.prototype.hasOwnProperty;var Lr=(r,n)=>{for(var t in n)lr(r,t,{get:n[t],enumerable:!0})},Pr=(r,n,t,e)=>{if(n&&typeof n=="object"||typeof n=="function")for(let i of Or(n))!qr.call(r,i)&&i!==t&&lr(r,i,{get:()=>n[i],enumerable:!(e=Gr(n,i))||e.enumerable});return r};var $r=r=>Pr(lr({},"__esModule",{value:!0}),r);var dr={};Lr(dr,{deflateSync:()=>Br,inflateSync:()=>Er});var I=Uint8Array,H=Uint16Array,xr=Int32Array,fr=new I([0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0,0,0,0]),hr=new I([0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,0,0]),gr=new I([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]),Ur=function(r,n){for(var t=new H(31),e=0;e<31;++e)t[e]=n+=1<<r[e-1];for(var i=new xr(t[30]),e=1;e<30;++e)for(var a=t[e];a<t[e+1];++a)i[a]=a-t[e]<<5|e;return{b:t,r:i}},Fr=Ur(fr,2),Dr=Fr.b,yr=Fr.r;Dr[28]=258,yr[258]=28;var Tr=Ur(hr,0),Hr=Tr.b,Ar=Tr.r,wr=new H(32768);for(l=0;l<32768;++l)J=(l&43690)>>1|(l&21845)<<1,J=(J&52428)>>2|(J&13107)<<2,J=(J&61680)>>4|(J&3855)<<4,wr[l]=((J&65280)>>8|(J&255)<<8)>>1;var J,l,Y=function(r,n,t){for(var e=r.length,i=0,a=new H(n);i<e;++i)r[i]&&++a[r[i]-1];var h=new H(n);for(i=1;i<n;++i)h[i]=h[i-1]+a[i-1]<<1;var c;if(t){c=new H(1<<n);var p=15-n;for(i=0;i<e;++i)if(r[i])for(var x=i<<4|r[i],o=n-r[i],s=h[r[i]-1]++<<o,u=s|(1<<o)-1;s<=u;++s)c[wr[s]>>p]=x}else for(c=new H(e),i=0;i<e;++i)r[i]&&(c[i]=wr[h[r[i]-1]++]>>15-r[i]);return c},X=new I(288);for(l=0;l<144;++l)X[l]=8;var l;for(l=144;l<256;++l)X[l]=9;var l;for(l=256;l<280;++l)X[l]=7;var l;for(l=280;l<288;++l)X[l]=8;var l,ar=new I(32);for(l=0;l<32;++l)ar[l]=5;var l,Nr=Y(X,9,0),Rr=Y(X,9,1),kr=Y(ar,5,0),Wr=Y(ar,5,1),vr=function(r){for(var n=r[0],t=1;t<r.length;++t)r[t]>n&&(n=r[t]);return n},k=function(r,n,t){var e=n/8|0;return(r[e]|r[e+1]<<8)>>(n&7)&t},cr=function(r,n){var t=n/8|0;return(r[t]|r[t+1]<<8|r[t+2]<<16)>>(n&7)},zr=function(r){return(r+7)/8|0},Cr=function(r,n,t){return(n==null||n<0)&&(n=0),(t==null||t>r.length)&&(t=r.length),new I(r.subarray(n,t))};var Yr=["unexpected EOF","invalid block type","invalid length/literal","invalid distance","stream finished","no stream handler",,"no callback","invalid UTF-8 data","extra field too long","date not in range 1980-2099","filename too long","stream finishing","invalid zip data"],Q=function(r,n,t){var e=new Error(n||Yr[r]);if(e.code=r,Error.captureStackTrace&&Error.captureStackTrace(e,Q),!t)throw e;return e},jr=function(r,n,t,e){var i=r.length,a=e?e.length:0;if(!i||n.f&&!n.l)return t||new I(0);var h=!t,c=h||n.i!=2,p=n.i;h&&(t=new I(i*3));var x=function(nr){var tr=t.length;if(nr>tr){var _=new I(Math.max(tr*2,nr));_.set(t),t=_}},o=n.f||0,s=n.p||0,u=n.b||0,g=n.l,D=n.d,y=n.m,E=n.n,R=i*8;do{if(!g){o=k(r,s,1);var q=k(r,s+1,3);if(s+=3,q)if(q==1)g=Rr,D=Wr,y=9,E=5;else if(q==2){var B=k(r,s,31)+257,M=k(r,s+10,15)+4,v=B+k(r,s+5,31)+1;s+=14;for(var f=new I(v),S=new I(19),z=0;z<M;++z)S[gr[z]]=k(r,s+z*3,7);s+=M*3;for(var C=vr(S),V=(1<<C)-1,L=Y(S,C,1),z=0;z<v;){var G=L[k(r,s,V)];s+=G&15;var A=G>>4;if(A<16)f[z++]=A;else{var U=0,w=0;for(A==16?(w=3+k(r,s,3),s+=2,U=f[z-1]):A==17?(w=3+k(r,s,7),s+=3):A==18&&(w=11+k(r,s,127),s+=7);w--;)f[z++]=U}}var O=f.subarray(0,B),F=f.subarray(B);y=vr(O),E=vr(F),g=Y(O,y,1),D=Y(F,E,1)}else Q(1);else{var A=zr(s)+4,Z=r[A-4]|r[A-3]<<8,T=A+Z;if(T>i){p&&Q(0);break}c&&x(u+Z),t.set(r.subarray(A,T),u),n.b=u+=Z,n.p=s=T*8,n.f=o;continue}if(s>R){p&&Q(0);break}}c&&x(u+131072);for(var rr=(1<<y)-1,N=(1<<E)-1,j=s;;j=s){var U=g[cr(r,s)&rr],P=U>>4;if(s+=U&15,s>R){p&&Q(0);break}if(U||Q(2),P<256)t[u++]=P;else if(P==256){j=s,g=null;break}else{var $=P-254;if(P>264){var z=P-257,m=fr[z];$=k(r,s,(1<<m)-1)+Dr[z],s+=m}var W=D[cr(r,s)&N],d=W>>4;W||Q(3),s+=W&15;var F=Hr[d];if(d>3){var m=hr[d];F+=cr(r,s)&(1<<m)-1,s+=m}if(s>R){p&&Q(0);break}c&&x(u+131072);var b=u+$;if(u<F){var or=a-F,sr=Math.min(F,b);for(or+u<0&&Q(3);u<sr;++u)t[u]=e[or+u]}for(;u<b;++u)t[u]=t[u-F]}}n.l=g,n.p=j,n.b=u,n.f=o,g&&(o=1,n.m=y,n.d=D,n.n=E)}while(!o);return u!=t.length&&h?Cr(t,0,u):t.subarray(0,u)},K=function(r,n,t){t<<=n&7;var e=n/8|0;r[e]|=t,r[e+1]|=t>>8},er=function(r,n,t){t<<=n&7;var e=n/8|0;r[e]|=t,r[e+1]|=t>>8,r[e+2]|=t>>16},pr=function(r,n){for(var t=[],e=0;e<r.length;++e)r[e]&&t.push({s:e,f:r[e]});var i=t.length,a=t.slice();if(!i)return{t:Zr,l:0};if(i==1){var h=new I(t[0].s+1);return h[t[0].s]=1,{t:h,l:1}}t.sort(function(T,B){return T.f-B.f}),t.push({s:-1,f:25001});var c=t[0],p=t[1],x=0,o=1,s=2;for(t[0]={s:-1,f:c.f+p.f,l:c,r:p};o!=i-1;)c=t[t[x].f<t[s].f?x++:s++],p=t[x!=o&&t[x].f<t[s].f?x++:s++],t[o++]={s:-1,f:c.f+p.f,l:c,r:p};for(var u=a[0].s,e=1;e<i;++e)a[e].s>u&&(u=a[e].s);var g=new H(u+1),D=mr(t[o-1],g,0);if(D>n){var e=0,y=0,E=D-n,R=1<<E;for(a.sort(function(B,M){return g[M.s]-g[B.s]||B.f-M.f});e<i;++e){var q=a[e].s;if(g[q]>n)y+=R-(1<<D-g[q]),g[q]=n;else break}for(y>>=E;y>0;){var A=a[e].s;g[A]<n?y-=1<<n-g[A]++-1:++e}for(;e>=0&&y;--e){var Z=a[e].s;g[Z]==n&&(--g[Z],++y)}D=n}return{t:new I(g),l:D}},mr=function(r,n,t){return r.s==-1?Math.max(mr(r.l,n,t+1),mr(r.r,n,t+1)):n[r.s]=t},Mr=function(r){for(var n=r.length;n&&!r[--n];);for(var t=new H(++n),e=0,i=r[0],a=1,h=function(p){t[e++]=p},c=1;c<=n;++c)if(r[c]==i&&c!=n)++a;else{if(!i&&a>2){for(;a>138;a-=138)h(32754);a>2&&(h(a>10?a-11<<5|28690:a-3<<5|12305),a=0)}else if(a>3){for(h(i),--a;a>6;a-=6)h(8304);a>2&&(h(a-3<<5|8208),a=0)}for(;a--;)h(i);a=1,i=r[c]}return{c:t.subarray(0,e),n}},ir=function(r,n){for(var t=0,e=0;e<n.length;++e)t+=r[e]*n[e];return t},Ir=function(r,n,t){var e=t.length,i=zr(n+2);r[i]=e&255,r[i+1]=e>>8,r[i+2]=r[i]^255,r[i+3]=r[i+1]^255;for(var a=0;a<e;++a)r[i+a+4]=t[a];return(i+4+e)*8},Sr=function(r,n,t,e,i,a,h,c,p,x,o){K(n,o++,t),++i[256];for(var s=pr(i,15),u=s.t,g=s.l,D=pr(a,15),y=D.t,E=D.l,R=Mr(u),q=R.c,A=R.n,Z=Mr(y),T=Z.c,B=Z.n,M=new H(19),v=0;v<q.length;++v)++M[q[v]&31];for(var v=0;v<T.length;++v)++M[T[v]&31];for(var f=pr(M,7),S=f.t,z=f.l,C=19;C>4&&!S[gr[C-1]];--C);var V=x+5<<3,L=ir(i,X)+ir(a,ar)+h,G=ir(i,u)+ir(a,y)+h+14+3*C+ir(M,S)+2*M[16]+3*M[17]+7*M[18];if(p>=0&&V<=L&&V<=G)return Ir(n,o,r.subarray(p,p+x));var U,w,O,F;if(K(n,o,1+(G<L)),o+=2,G<L){U=Y(u,g,0),w=u,O=Y(y,E,0),F=y;var rr=Y(S,z,0);K(n,o,A-257),K(n,o+5,B-1),K(n,o+10,C-4),o+=14;for(var v=0;v<C;++v)K(n,o+3*v,S[gr[v]]);o+=3*C;for(var N=[q,T],j=0;j<2;++j)for(var P=N[j],v=0;v<P.length;++v){var $=P[v]&31;K(n,o,rr[$]),o+=S[$],$>15&&(K(n,o,P[v]>>5&127),o+=P[v]>>12)}}else U=Nr,w=X,O=kr,F=ar;for(var v=0;v<c;++v){var m=e[v];if(m>255){var $=m>>18&31;er(n,o,U[$+257]),o+=w[$+257],$>7&&(K(n,o,m>>23&31),o+=fr[$]);var W=m&31;er(n,o,O[W]),o+=F[W],W>3&&(er(n,o,m>>5&8191),o+=hr[W])}else er(n,o,U[m]),o+=w[m]}return er(n,o,U[256]),o+w[256]},Jr=new xr([65540,131080,131088,131104,262176,1048704,1048832,2114560,2117632]),Zr=new I(0),Kr=function(r,n,t,e,i,a){var h=a.z||r.length,c=new I(e+h+5*(1+Math.ceil(h/7e3))+i),p=c.subarray(e,c.length-i),x=a.l,o=(a.r||0)&7;if(n){o&&(p[0]=a.r>>3);for(var s=Jr[n-1],u=s>>13,g=s&8191,D=(1<<t)-1,y=a.p||new H(32768),E=a.h||new H(D+1),R=Math.ceil(t/3),q=2*R,A=function(ur){return(r[ur]^r[ur+1]<<R^r[ur+2]<<q)&D},Z=new xr(25e3),T=new H(288),B=new H(32),M=0,v=0,f=a.i||0,S=0,z=a.w||0,C=0;f+2<h;++f){var V=A(f),L=f&32767,G=E[V];if(y[L]=G,E[V]=L,z<=f){var U=h-f;if((M>7e3||S>24576)&&(U>423||!x)){o=Sr(r,p,0,Z,T,B,v,S,C,f-C,o),S=M=v=0,C=f;for(var w=0;w<286;++w)T[w]=0;for(var w=0;w<30;++w)B[w]=0}var O=2,F=0,rr=g,N=L-G&32767;if(U>2&&V==A(f-N))for(var j=Math.min(u,U)-1,P=Math.min(32767,f),$=Math.min(258,U);N<=P&&--rr&&L!=G;){if(r[f+O]==r[f+O-N]){for(var m=0;m<$&&r[f+m]==r[f+m-N];++m);if(m>O){if(O=m,F=N,m>j)break;for(var W=Math.min(N,m-2),d=0,w=0;w<W;++w){var b=f-N+w&32767,or=y[b],sr=b-or&32767;sr>d&&(d=sr,G=b)}}}L=G,G=y[L],N+=L-G&32767}if(F){Z[S++]=268435456|yr[O]<<18|Ar[F];var nr=yr[O]&31,tr=Ar[F]&31;v+=fr[nr]+hr[tr],++T[257+nr],++B[tr],z=f+O,++M}else Z[S++]=r[f],++T[r[f]]}}for(f=Math.max(f,z);f<h;++f)Z[S++]=r[f],++T[r[f]];o=Sr(r,p,x,Z,T,B,v,S,C,f-C,o),x||(a.r=o&7|p[o/8|0]<<3,o-=7,a.h=E,a.p=y,a.i=f,a.w=z)}else{for(var f=a.w||0;f<h+x;f+=65535){var _=f+65535;_>=h&&(p[o/8|0]=x,_=h),o=Ir(p,o+1,r.subarray(f,_))}a.i=h}return Cr(c,0,e+zr(o)+i)};var Qr=function(r,n,t,e,i){if(!i&&(i={l:1},n.dictionary)){var a=n.dictionary.subarray(-32768),h=new I(a.length+r.length);h.set(a),h.set(r,a.length),r=h,i.w=a.length}return Kr(r,n.level==null?6:n.level,n.mem==null?i.l?Math.ceil(Math.max(8,Math.min(13,Math.log(r.length)))*1.5):20:12+n.mem,t,e,i)};function Br(r,n){return Qr(r,n||{},0,0)}function Er(r,n){return jr(r,{i:2},n&&n.out,n&&n.dictionary)}var Vr=typeof TextDecoder<"u"&&new TextDecoder,Xr=0;try{Vr.decode(Zr,{stream:!0}),Xr=1}catch{}return $r(dr);})();</script>
 <div id="cam" class="cam hide" role="dialog" aria-label="Câmera"><div class="cam-tit" id="cam-tit">Foto</div><video id="cam-v" playsinline autoplay muted></video><div class="cam-bar"><button class="btn btn-l" data-a="camFechar">Cancelar</button><button class="disparo" id="cam-disparo" data-a="camFoto" aria-label="Tirar foto"></button><span style="width:80px" class="small" id="cam-info"></span></div></div>
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p1-09';
+const VERSAO_APP = 'p1-10';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -223,15 +225,34 @@ async function deszipar(blob){ // -> Map nome -> Uint8Array
 /* ============ Link (texto comprimido em base64url, sem sufixo) ============ */
 function b64url(u8){ let s=''; for (let i=0;i<u8.length;i+=0x8000) s += String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 function deB64url(s){ s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length % 4) s += '='; const b = atob(s); const u = new Uint8Array(b.length); for (let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+// Lições do ComoFicou Temporada: o WhatsApp corta links com "_" e "-" (o "_" vira itálico), então o link usa só letras e números (base62);
+// o link termina em .<tamanho> para avisar quando chega cortado; a compressão é feita em JavaScript (fflate), sem depender da versão do iOS.
+const B62A = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', B62L = [0,2,3,5,6,7,9,10,11];
+const b62 = {
+  enc: b => { b = new Uint8Array(b); let s = ''; for (let i = 0; i < b.length; i += 8) { const k = Math.min(8, b.length - i); let n = 0n; for (let j = 0; j < k; j++) n = (n << 8n) | BigInt(b[i+j]); let t = ''; for (let j = 0; j < B62L[k]; j++) { t = B62A[Number(n % 62n)] + t; n /= 62n; } s += t; } return s; },
+  dec: s => { const C2B = {}; B62L.forEach((c, k) => C2B[c] = k); const out = []; let i = 0; while (i < s.length) { const c = Math.min(11, s.length - i), k = C2B[c]; if (k === undefined) throw new Error('formato'); let n = 0n; for (let j = 0; j < c; j++) { const v = B62A.indexOf(s[i+j]); if (v < 0) throw new Error('formato'); n = n * 62n + BigInt(v); } const t = []; for (let j = 0; j < k; j++) { t.unshift(Number(n & 255n)); n >>= 8n; } if (n !== 0n) throw new Error('formato'); out.push(...t); i += c; } return new Uint8Array(out); }
+};
 async function codificar(obj){
-  const u = new TextEncoder().encode(JSON.stringify(obj));
-  if (window.CompressionStream) { const c = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); return 'z' + b64url(c); }
-  return 'u' + b64url(u);
+  const u = new TextEncoder().encode(JSON.stringify(obj)); let c;
+  if (window.FFL && typeof BigInt === 'function') c = 'y' + b62.enc(FFL.deflateSync(u, {level: 9}));
+  else if (window.FFL) c = 'x' + b64url(FFL.deflateSync(u, {level: 9}));
+  else c = 'u' + b64url(u);
+  return c + '.' + c.length.toString(36);
 }
-async function decodificar(s){
-  const tipo = s[0]; let u = deB64url(s.slice(1));
-  if (tipo === 'z') u = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-  return JSON.parse(new TextDecoder().decode(u));
+async function decodificar(bruto){
+  let c = String(bruto || '').trim(); let exp = 0;
+  const m = c.match(/^([A-Za-z0-9_-]+)(?:\.([0-9a-z]+))?/); if (!m) throw Object.assign(new Error('formato'), {got: 0});
+  c = m[1]; exp = m[2] ? parseInt(m[2], 36) : 0;
+  if (exp && c.length < exp) throw Object.assign(new Error('cortado'), {got: c.length, exp});
+  try {
+    const k = c[0], corpo = c.slice(1); let u;
+    if (k === 'y') u = FFL.inflateSync(b62.dec(corpo));
+    else if (k === 'x') u = FFL.inflateSync(deB64url(corpo));
+    else if (k === 'z') u = window.FFL ? FFL.inflateSync(deB64url(corpo)) : new Uint8Array(await new Response(new Blob([deB64url(corpo)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else if (k === 'u') u = deB64url(corpo);
+    else throw new Error('formato');
+    return JSON.parse(new TextDecoder().decode(u));
+  } catch(e){ throw Object.assign(new Error('formato'), {got: c.length}); }
 }
 const baseURL = () => location.origin + location.pathname;
 
@@ -454,11 +475,9 @@ const VIEWS = {
     return `${await topo()}<div class="wrap" style="max-width:820px"><div class="pilha">${voltar('carteira', 'Voltar ao imóvel', `data-id="${imv.id}"`)}
       <h1>Enviar ao vistoriador</h1>
       <p class="mut">${esc(imv.nome)} · ${esc(nomeTipo(vist))}${ref ? ' · compara com ' + esc(nomeTipo(ref).toLowerCase()) + ' de ' + dataBR(ref.criadaEm) : ''}${vist.vistoriador ? ' · ' + esc(vist.vistoriador) : ''}</p>
-      <div class="card pilha"><h3>1 · Link da vistoria</h3><p class="small mut">Só texto: inventário e estado anterior de cada item. Tamanho: <b>${bytes(vist.medidas.link)}</b>.</p>
+      <div class="card pilha"><h3>Link da vistoria</h3><p class="small mut">Só texto: a lista de itens de cada cômodo${ref ? ' e o estado de cada um na vistoria anterior' : ''}. Tamanho: <b>${bytes(vist.medidas.link)}</b>. O vistoriador fotografa tudo de novo; as fotos anteriores ficam aqui no escritório e entram no laudo ao lado das novas.</p>
         <div class="cx" id="link-txt">${esc(vist.link)}</div>
         <div class="linha"><button class="btn" data-a="copiarLink" data-id="${vist.id}">Copiar mensagem com o link</button><button class="btn btn-o" data-a="copiarSoLink" data-id="${vist.id}">Copiar só o link</button></div></div>
-      <div class="card pilha"><h3>2 · Pacote de fotos de referência</h3>
-        ${vist.medidas.pacote ? `<p class="small mut">${vist.medidas.fotosRef} fotos reduzidas da vistoria anterior. Tamanho: <b>${bytes(vist.medidas.pacote)}</b>. Envie pelo WhatsApp como <b>documento</b> (clipe › Documento), não como foto.</p><div><button class="btn" data-a="baixarPacote" data-id="${vist.id}">Baixar pacote</button></div>` : `<p class="small mut">Não há fotos de referência${vist.tipo === 'entrada' ? ' na vistoria de entrada' : ''}. Basta o link.</p>`}</div>
       <div class="aviso info small">Enquanto a vistoria estiver em campo, o inventário deste imóvel fica travado. Quando o vistoriador devolver o pacote, use <b>Receber devolução</b>.</div>
       <div class="linha"><button class="btn btn-o" data-a="ir" data-v="carteira" data-id="${imv.id}">Pronto</button><button class="btn btn-d" data-a="cancelarEnvio" data-id="${vist.id}">Cancelar esta vistoria</button></div></div></div>`;
   },
@@ -539,10 +558,12 @@ const VIEWS = {
   },
 
   /* ---------- Campo ---------- */
-  async campo(){
+  async campo(p){
     const lista = S.tarefas.map(t => `<button class="card pilha" style="text-align:left;cursor:pointer;gap:4px" data-a="ir" data-v="tarefa" data-id="${t.id}"><span class="serif" style="font-size:19px">${esc(t.p.imovel.nome)}</span><span class="small mut">${esc(nomeTipo(t.p))} · recebida em ${dataBR(t.abertaEm)}</span>
       <span class="small ${t.status === 'aberta' ? '' : 'warn'}">${t.status === 'aberta' ? progresso(t).feitos + ' de ' + progresso(t).total + ' itens conferidos' : 'Devolvida em ' + dataHoraBR(t.devolvidaEm) + ' · aguardando recibo do escritório'}</span></button>`).join('');
-    return `${await topo()}<div class="estreito pilha"><h1>Vistorias</h1>${lista || `<div class="card pilha"><p>Nenhuma vistoria neste aparelho.</p><p class="small mut">Abra o link que o escritório mandou pelo WhatsApp. A vistoria aparece aqui.</p></div>`}</div>`;
+    const erro = p && p.erro ? `<div class="aviso pilha"><b>Não foi possível abrir a vistoria.</b><span class="small">${esc(p.erro)}</span></div>` : '';
+    const colar = `<div class="card pilha"><h3>Recebeu uma vistoria? Cole a mensagem aqui</h3><p class="small mut">Use se o link não abrir sozinho. No WhatsApp, toque e segure a mensagem (não o link), Copiar, e cole abaixo.</p><textarea id="colar-msg" rows="3" style="border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit"></textarea><div><button class="btn btn-o" data-a="colarLink">Abrir vistoria</button></div></div>`;
+    return `${await topo()}<div class="estreito pilha"><h1>Vistorias</h1>${erro}${lista || `<div class="card pilha"><p>Nenhuma vistoria neste aparelho.</p><p class="small mut">Abra o link que o escritório mandou pelo WhatsApp. A vistoria aparece aqui.</p></div>`}${colar}</div>`;
   },
 
   async tarefa(p){
@@ -610,7 +631,7 @@ async function detalheImovel(imv, aba){
   if (aba === 'linha') {
     const ev = [];
     for (const v of vs) ev.push({d: v.criadaEm, h: `<b class="serif" style="font-size:18px">${esc(nomeTipo(v))}</b><span class="small mut">${v.status === 'concluida' ? 'Concluída em ' + dataBR(v.concluidaEm) : v.status === 'recebida' ? 'Devolução recebida, a conferir' : 'Em campo desde ' + dataBR(v.enviadaEm)}${v.vistoriador ? ' · ' + esc(v.vistoriador) : ''}${v.medidas && v.medidas.itensConferidos != null ? ' · ' + v.medidas.itensConferidos + ' itens conferidos' : ''}</span>
-      <div class="linha">${v.status === 'em_campo' ? `<button class="btn btn-l" data-a="ir" data-v="enviar" data-id="${imv.id}" data-vid="${v.id}">Ver link e pacote</button>` : `<button class="btn btn-l" data-a="ir" data-v="conferir" data-vid="${v.id}">${v.status === 'recebida' ? 'Conferir' : 'Ver o que mudou'}</button><button class="btn btn-l" data-a="laudo" data-vid="${v.id}">Laudo PDF</button>`}</div>`});
+      <div class="linha">${v.status === 'em_campo' ? `<button class="btn btn-l" data-a="ir" data-v="enviar" data-id="${imv.id}" data-vid="${v.id}">Ver o link</button>` : `<button class="btn btn-l" data-a="ir" data-v="conferir" data-vid="${v.id}">${v.status === 'recebida' ? 'Conferir' : 'Ver o que mudou'}</button><button class="btn btn-l" data-a="laudo" data-vid="${v.id}">Laudo PDF</button>`}</div>`});
     for (const m of imv.mudancas || []) ev.push({d: m.data, h: `<b>${m.tipo === 'periodo' ? 'Contrato' : 'Inventário'}: ${esc(m.texto)}</b><span class="small mut">${esc(m.comodo)}</span>`});
     ev.sort((a,b) => (a.d||'').localeCompare(b.d||''));
     corpo = (ev.length ? ev.map(e => `<div class="tl"><span class="lbl" style="padding-top:3px">${dataBR(e.d)}</span><div class="pilha" style="gap:2px">${e.h}</div></div>`).join('') : '<p class="mut" style="padding:12px 0">Nenhum registro ainda.</p>')
@@ -703,18 +724,14 @@ const A = {
     if (tipo !== 'entrada' && !ref) { toast('Não há vistoria anterior concluída para comparar.'); return; }
     const vist = {id: uid(), imovelId: imv.id, tipo, periodo: tipo === 'anual' ? (imv.periodicidade || 'anual') : null, status: 'em_campo', criadaEm: agora(), enviadaEm: agora(), vistoriador: quem, refId: ref ? ref.id : null, resultados: {}, sugestoes: [], classif: {}, medidas: {}};
     vist.comodos = imv.comodos.map(c => ({id: c.id, nome: c.nome, itens: c.itens.filter(i => !i.retiradoEm).map(i => { const mud = itemMudouDepois(i, ref); return {id: i.id, nome: i.nome, qtd: i.qtd, mudanca: mud}; })})).filter(c => c.itens.length);
-    // fotos de referência reduzidas
-    const arqs = []; const mapaRef = {};
-    if (ref) for (const c of vist.comodos) for (const i of c.itens) { if (i.mudanca) continue; const r = (ref.resultados || {})[i.id]; const fid = r && r.f && r.f[0]; if (!fid) continue; const f = await DB.get('fotos', fid); if (!f) continue; const red = await reduzir(f.blob, REF_MAX, REF_Q); const nome = 'ref/' + i.id + '.jpg'; arqs.push({nome, dados: new Uint8Array(await red.blob.arrayBuffer())}); mapaRef[i.id] = nome; }
-    const payload = {t: 'tarefa', v: 1, id: vist.id, tipo, periodo: vist.periodo, imovel: {nome: imv.nome, endereco: imv.endereco || ''}, ref: ref ? {tipo: ref.tipo, periodo: ref.periodo, data: ref.criadaEm} : null, pacote: arqs.length > 0, quem,
+    const payload = {t: 'tarefa', v: 1, id: vist.id, tipo, periodo: vist.periodo, imovel: {nome: imv.nome, endereco: imv.endereco || ''}, ref: ref ? {tipo: ref.tipo, periodo: ref.periodo, data: ref.criadaEm} : null, pacote: false, quem,
       comodos: vist.comodos.map(c => ({id: c.id, nome: c.nome, itens: c.itens.map(i => { const r = ref && !i.mudanca ? (ref.resultados || {})[i.id] : null; const o = {id: i.id, nome: i.nome, qtd: i.qtd}; if (r && r.e) o.ant = {e: r.e, q: r.q ?? i.qtd, o: r.o || ''}; if (i.mudanca) o.nota = (i.mudanca.tipo === 'incluido' ? 'Incluído no inventário em ' : 'Substituído em ') + dataBR(i.mudanca.data); return o; })}))};
     vist.link = baseURL() + '#v=' + await codificar(payload);
     vist.medidas.link = new TextEncoder().encode(vist.link).length;
-    if (arqs.length) { const man = {tipo: 'referencia', vistoriaId: vist.id, fotos: mapaRef}; arqs.unshift({nome: 'manifesto.json', dados: new TextEncoder().encode(JSON.stringify(man))}); const z = zipar(arqs); vist.pacoteNome = 'referencia-' + slug(imv.nome) + '-' + tipo + '-' + hojeArq() + '.zip'; await DB.put('kv', {k: 'pacote:' + vist.id, v: z}); vist.medidas.pacote = z.size; vist.medidas.fotosRef = arqs.length - 1; await medir('Pacote de referência', z.size, imv.nome + ' · ' + (arqs.length - 1) + ' fotos'); }
     await medir('Link da vistoria', vist.medidas.link, imv.nome + ' · ' + itensAtivos(imv).length + ' itens');
     await DB.put('vistorias', vist); await backupAuto(); await ir('enviar', {id: imv.id, vid: vist.id});
   },
-  async copiarLink(d){ const v = await DB.get('vistorias', d.id); const imv = await DB.get('imoveis', v.imovelId); await copiar(`Vistoria do ${imv.nome} (${nomeTipo(v).toLowerCase()}). Abra este link no celular:\n${v.link}${v.medidas.pacote ? '\n\nVou mandar em seguida um arquivo .zip com as fotos de referência. Salve em Arquivos e importe no app.' : ''}`); },
+  async copiarLink(d){ const v = await DB.get('vistorias', d.id); const imv = await DB.get('imoveis', v.imovelId); await copiar(`⚠️ Antes de tocar no link, toque em *Ler mais* para abrir a mensagem inteira. Sem isso o link abre incompleto.\n\n*Vistoria* · ${imv.nome} (${nomeTipo(v).toLowerCase()})\n${v.link}\n\nAbre no celular, sem instalar nada (no iPhone, no Safari). Se o link não abrir: toque e segure a mensagem (não o link), Copiar, abra vistoria.comoficou.com.br e cole em "Recebeu uma vistoria? Cole a mensagem aqui".`); },
   async copiarSoLink(d){ const v = await DB.get('vistorias', d.id); await copiar(v.link); },
   async baixarPacote(d){ const v = await DB.get('vistorias', d.id); const z = await DB.kv('pacote:' + v.id); if (!z) { toast('Pacote não encontrado.'); return; } baixar(z, v.pacoteNome); },
   async cancelarEnvio(d){ if (!confirm('Cancelar esta vistoria? O link enviado deixa de valer aqui.')) return; await DB.del('vistorias', d.id); await DB.del('kv', 'pacote:' + d.id); await backupAuto(); await ir('carteira', {}); },
@@ -761,6 +778,7 @@ const A = {
     if (alvo.tipo === 'item') { await guardarFotoItem(alvo.id, alvo.item, red); await render(); }
     else { fotoSugPendente = red; const ok = $('#sug-ok'); if (ok) ok.classList.remove('hide'); toast('Foto anexada à sugestão.'); }
   },
+  async colarLink(){ const t = ($('#colar-msg') || {}).value || ''; const m = t.replace(/\s+/g, '').match(/[#&?]v=([A-Za-z0-9_-]+(?:\.[0-9a-z]+)?)/); if (!m) { toast('Não achei o link da vistoria no texto colado.', 5000); return; } await receberTarefa(m[1]); },
   async reabrir(d){ if (!confirm('Reabrir para corrigir? Depois gere e envie o pacote de novo; o anterior deixa de valer.')) return; const t = await DB.get('tarefas', d.id); t.status = 'aberta'; await DB.put('tarefas', t); await render(); },
   async apagarSug(d){ const t = await DB.get('tarefas', d.id); t.sug = t.sug.filter(s => s.id !== d.sid); await DB.put('tarefas', t); await render(); },
   async gerarDevolucao(d){
@@ -979,17 +997,23 @@ async function gerarLaudo(vid){
 }
 
 /* ============ Links recebidos (#v= e #r=) ============ */
+function erroLink(e){
+  if (e && e.message === 'cortado') return `O link chegou cortado (${e.got} de ${e.exp} caracteres). No WhatsApp, toque em "Ler mais" antes de tocar no link. Se continuar: toque e segure a mensagem (não o link), Copiar, e cole aqui embaixo.`;
+  return `O link está incompleto ou inválido${e && e.got ? ' (' + e.got + ' caracteres recebidos)' : ''}. Peça ao escritório para reenviar, ou toque e segure a mensagem no WhatsApp (não o link), Copiar, e cole aqui embaixo.`;
+}
+async function receberTarefa(codigo){
+  try {
+    const p = await decodificar(codigo); if (!p || p.t !== 'tarefa') throw Object.assign(new Error('formato'), {got: String(codigo).length});
+    let t = await DB.get('tarefas', p.id);
+    if (!t) { t = {id: p.id, p, res: {}, sug: [], status: 'aberta', refFotos: {}, pacoteOk: true, abertaEm: agora()}; await DB.put('tarefas', t); await medir('Link recebido (campo)', String(codigo).length, p.imovel.nome); }
+    if (!S.papel) { S.papel = 'campo'; await DB.kv('papel', 'campo'); }
+    await ir('tarefa', {id: p.id}); return true;
+  } catch(e){ if (!S.papel) { S.papel = 'campo'; await DB.kv('papel', 'campo'); } await ir('campo', {erro: erroLink(e)}); return false; }
+}
 async function tratarHash(){
   const h = location.hash.slice(1); if (!h) return false;
   history.replaceState(null, '', location.pathname);
-  if (h.startsWith('v=')) {
-    try { const p = await decodificar(h.slice(2)); if (p.t !== 'tarefa') throw new Error();
-      let t = await DB.get('tarefas', p.id);
-      if (!t) { t = {id: p.id, p, res: {}, sug: [], status: 'aberta', refFotos: {}, pacoteOk: false, abertaEm: agora()}; await DB.put('tarefas', t); await medir('Link recebido (campo)', h.length, p.imovel.nome); }
-      if (!S.papel) { S.papel = 'campo'; await DB.kv('papel', 'campo'); }
-      await ir('tarefa', {id: p.id}); return true; }
-    catch(e){ toast('Link de vistoria inválido ou incompleto.', 6000); return false; }
-  }
+  if (h.startsWith('v=')) { await receberTarefa(h.slice(2)); return true; }
   if (h.startsWith('r=')) {
     const [id, cod] = h.slice(2).split('.'); const t = await DB.get('tarefas', id);
     if (!t) { toast('Recibo recebido. Esta vistoria não está neste aparelho.', 6000); return false; }

@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vistoria</title>
+<meta name="theme-color" content="#1F5F7A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vistoria">
+<style>
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(fonts/inter-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Source Serif 4";font-weight:400;font-display:swap;src:url(fonts/source-serif-4-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Source Serif 4";font-weight:500;font-display:swap;src:url(fonts/source-serif-4-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Source Serif 4";font-weight:600;font-display:swap;src:url(fonts/source-serif-4-latin-600-normal.woff2) format("woff2")}
+:root{--bg:#F7F5F0;--ink:#1F2A37;--mut:#5B6470;--line:#DDD8CC;--chip:#ECE8DF;--surf:#FFFFFF;--acc:#1F5F7A;--acc2:#174A5F;--warn:#9A4A0B;--ok:#1E6B47;--bad:#A3261B}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+a{color:var(--acc)}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3,.serif{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.2;margin:0}
+h1{font-size:28px}h2{font-size:21px}h3{font-size:18px}
+p{margin:0}
+.mut{color:var(--mut)}.small{font-size:13px}.warn{color:var(--warn)}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.proto{background:#1F2A37;color:#fff;font-size:12px;text-align:center;padding:4px 8px;letter-spacing:.04em}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;padding:10px 20px;background:var(--surf);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top .marca{font-family:"Source Serif 4",Georgia,serif;font-size:21px;font-weight:600}
+.top .papel{font-size:13px;color:var(--mut);margin-left:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:#fff;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--acc2)}
+.btn-o{background:transparent;color:var(--acc)}.btn-o:hover{background:#E9EEF0}
+.btn-l{background:transparent;border-color:transparent;color:var(--acc);padding:0 6px;font-weight:500}.btn-l:hover{background:transparent;text-decoration:underline}
+.btn-d{background:transparent;border-color:var(--bad);color:var(--bad)}.btn-d:hover{background:#F6E9E7}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.linha{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pilha{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:16px}
+.aviso{border-radius:8px;padding:12px 14px;border:1px solid var(--line);background:#FFF8EC;border-color:#E9CFA6}
+.aviso.ok{background:#EEF6F1;border-color:#B9D8C6;color:var(--ink)}
+.aviso.info{background:#EEF3F5;border-color:#BCD0D8}
+.wrap{max-width:1180px;margin:0 auto;padding:20px}
+.estreito{max-width:640px;margin:0 auto;padding:16px 16px 120px}
+.layout{display:flex;flex-wrap:wrap;min-height:calc(100vh - 90px)}
+.lado{flex:1 1 260px;max-width:330px;border-right:1px solid var(--line);padding:18px 16px 24px 20px;display:flex;flex-direction:column;gap:4px}
+.princ{flex:999 1 560px;min-width:0;padding:20px 24px 40px}
+.imv{display:flex;flex-direction:column;gap:1px;padding:10px 12px;border-radius:6px;text-decoration:none;color:var(--ink);cursor:pointer;border:0;background:transparent;text-align:left;width:100%}
+.imv:hover{background:#EFEBE3}.imv.sel{background:var(--chip)}
+.abas{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:14px 0 6px}
+.aba{min-height:42px;padding:0 14px;border:0;border-bottom:2px solid transparent;background:transparent;cursor:pointer;color:var(--mut)}
+.aba.sel{border-bottom-color:var(--acc);color:var(--ink);font-weight:600}
+.tl{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.campo{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+.campo input,.campo select,.campo textarea{min-height:44px;border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:#fff;color:var(--ink);font-size:15px}
+.grade2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.com{border:1px solid var(--line);border-radius:8px;background:#fff;margin-bottom:12px}
+.com-h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.it{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid #EEEAE1;flex-wrap:wrap}
+.it:last-child{border-bottom:0}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:var(--chip);color:var(--ink)}
+.tag.w{background:#F7E7D2;color:var(--warn)}.tag.g{background:#DDEEE4;color:var(--ok)}.tag.b{background:#DCE8ED;color:var(--acc)}
+.num{font-family:"Source Serif 4",Georgia,serif;font-size:26px;font-weight:600;line-height:1}
+.resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dif{display:grid;grid-template-columns:76px 76px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
+.ft{width:76px;height:76px;border-radius:4px;background:#E7E3D9;object-fit:cover;display:block}
+.ftv{width:76px;height:76px;border-radius:4px;border:1px dashed #C9C2B3;font-size:11px;color:var(--mut);display:flex;align-items:flex-end;padding:5px}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap}
+.thumbs img{width:64px;height:64px;object-fit:cover;border-radius:4px;background:#E7E3D9}
+.cx{word-break:break-all;font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px;max-height:90px;overflow:auto}
+/* campo */
+.progresso{height:4px;background:var(--line);border-radius:2px;overflow:hidden}.progresso>div{height:4px;background:var(--acc)}
+.citem{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px;display:flex;flex-direction:column;gap:10px}
+.citem.feito{border-color:#B9D8C6}
+.est{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.est button{min-height:48px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:600;cursor:pointer}
+.est button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.fotobtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px dashed var(--acc);border-radius:8px;color:var(--acc);font-weight:600;cursor:pointer;background:transparent}
+.fixo{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:space-between;align-items:center;z-index:6}
+.fixo .btn{flex:1}
+.vazio{padding:28px;text-align:center;color:var(--mut)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:90vw}
+.hide{display:none!important}
+@media (max-width:700px){.princ{padding:16px}.lado{max-width:none;border-right:0;border-bottom:1px solid var(--line)}.tl{grid-template-columns:90px minmax(0,1fr)}.top{padding:8px 14px}}
+@media print{.top,.proto{display:none}}
+</style>
+</head>
+<body>
+<div class="proto">Protótipo · use só com dados de teste</div>
+<div id="app"><div class="vazio">Carregando…</div></div>
+<div id="toast" class="toast hide" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+/* ============ Constantes ============ */
+const VERSAO_APP = 'p1-01';
+const DB_NOME = 'vistoria-app';
+const ESTADOS = ['Novo','Bom','Regular','Ruim'];
+const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
+const TIPOS = {entrada:'Vistoria de entrada', anual:'Vistoria anual', encerramento:'Vistoria de encerramento'};
+const CATS = {'':'A classificar', desgaste:'Desgaste normal', avaria:'Avaria', faltando:'Faltando', limpeza:'Limpeza', manutencao:'Manutenção', ok:'Sem relevância'};
+const FOTO_MAX = 1600, FOTO_Q = 0.72, REF_MAX = 800, REF_Q = 0.6, PDF_MAX = 1000;
+
+const MODELOS = {
+  apto2q: {nome:'Apartamento 2 quartos mobiliado', comodos:[
+    ['Sala',[['Sofá 3 lugares',1],['Mesa de centro',1],['Mesa de jantar',1],['Cadeiras de jantar',4],['Rack',1],['Smart TV',1],['Controle remoto da TV',1],['Tapete',1],['Cortina',1],['Luminária',1],['Ventilador de teto',1],['Quadro decorativo',1]]],
+    ['Cozinha',[['Geladeira',1],['Fogão 4 bocas',1],['Micro-ondas',1],['Liquidificador',1],['Cafeteira',1],['Chaleira',1],['Jogo de panelas',5],['Frigideira',1],['Pratos rasos',6],['Pratos fundos',6],['Copos',6],['Taças',6],['Talheres (peças)',24],['Facas de cozinha',3],['Tábua de corte',1],['Potes',6],['Panos de prato',4],['Escorredor de louça',1],['Lixeira',1],['Pia e torneira',1],['Armários',1]]],
+    ['Quarto 1',[['Cama de casal',1],['Colchão de casal',1],['Guarda-roupa',1],['Criado-mudo',2],['Travesseiros',2],['Jogo de cama de casal',2],['Edredom',1],['Cortina',1],['Ar-condicionado',1],['Controle do ar-condicionado',1]]],
+    ['Quarto 2',[['Camas de solteiro',2],['Colchões de solteiro',2],['Guarda-roupa',1],['Criado-mudo',1],['Travesseiros',2],['Jogo de cama de solteiro',4],['Cortina',1],['Ventilador',1]]],
+    ['Banheiro social',[['Vaso sanitário',1],['Pia e gabinete',1],['Espelho',1],['Box',1],['Chuveiro',1],['Toalhas de banho',4],['Toalhas de rosto',4],['Tapete de banheiro',1],['Lixeira',1]]],
+    ['Banheiro da suíte',[['Vaso sanitário',1],['Pia e gabinete',1],['Espelho',1],['Box',1],['Chuveiro',1],['Lixeira',1]]],
+    ['Varanda',[['Mesa',1],['Cadeiras',2],['Churrasqueira',1],['Vasos de planta',2]]],
+    ['Área de serviço',[['Máquina de lavar',1],['Tanque',1],['Varal',1],['Ferro de passar',1],['Tábua de passar',1],['Vassoura',1],['Rodo',1],['Balde',1]]],
+    ['Geral',[['Porta de entrada e fechadura',1],['Chaves',3],['Interfone',1],['Paredes e pintura',1],['Piso',1],['Janelas',1]]]
+  ]},
+  zero: {nome:'Começar do zero', comodos:[]}
+};
+
+/* ============ Utilidades ============ */
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const agora = () => new Date().toISOString();
+const dataBR = iso => iso ? new Date(iso).toLocaleDateString('pt-BR') : '';
+const dataHoraBR = iso => iso ? new Date(iso).toLocaleString('pt-BR', {day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
+const bytes = n => n == null ? '—' : n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1).replace('.', ',') + ' KB' : (n/1048576).toFixed(2).replace('.', ',') + ' MB';
+const slug = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40) || 'imovel';
+const hojeArq = () => new Date().toISOString().slice(0,10);
+let toastT;
+function toast(msg, ms=2600){ const t=$('#toast'); t.textContent=msg; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.add('hide'), ms); }
+function baixar(blob, nome){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nome; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 4000); }
+async function copiar(txt){ try{ await navigator.clipboard.writeText(txt); toast('Copiado.'); }catch(e){ prompt('Copie o texto:', txt); } }
+async function compartilharArquivo(blob, nome, texto){
+  const f = new File([blob], nome, {type: blob.type || 'application/zip'});
+  if (navigator.canShare && navigator.canShare({files:[f]})) {
+    try { await navigator.share({files:[f], text: texto}); return 'share'; }
+    catch(e){ if (e && e.name === 'AbortError') return 'cancel'; }
+  }
+  baixar(blob, nome); return 'download';
+}
+async function sha256hex(u8){ const h = await crypto.subtle.digest('SHA-256', u8); return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join(''); }
+
+/* ============ Banco local (IndexedDB) ============ */
+const DB = {
+  db: null,
+  abrir(){ return new Promise((ok, erro) => {
+    const r = indexedDB.open(DB_NOME, 1);
+    r.onupgradeneeded = () => { const d = r.result;
+      d.createObjectStore('kv', {keyPath:'k'});
+      d.createObjectStore('imoveis', {keyPath:'id'});
+      d.createObjectStore('vistorias', {keyPath:'id'});
+      d.createObjectStore('fotos', {keyPath:'id'});
+      d.createObjectStore('tarefas', {keyPath:'id'});
+      d.createObjectStore('medicoes', {keyPath:'id'});
+    };
+    r.onsuccess = () => { this.db = r.result; ok(); };
+    r.onerror = () => erro(r.error);
+  }); },
+  req(store, modo, fn){ return new Promise((ok, erro) => { const tx = this.db.transaction(store, modo); const r = fn(tx.objectStore(store)); tx.oncomplete = () => ok(r && r.result); tx.onerror = () => erro(tx.error); tx.onabort = () => erro(tx.error); }); },
+  get(s, k){ return this.req(s, 'readonly', o => o.get(k)); },
+  put(s, v){ return this.req(s, 'readwrite', o => o.put(v)); },
+  del(s, k){ return this.req(s, 'readwrite', o => o.delete(k)); },
+  all(s){ return this.req(s, 'readonly', o => o.getAll()); },
+  keys(s){ return this.req(s, 'readonly', o => o.getAllKeys()); },
+  clear(s){ return this.req(s, 'readwrite', o => o.clear()); },
+  async kv(k, v){ if (v === undefined) { const r = await this.get('kv', k); return r ? r.v : undefined; } return this.put('kv', {k, v}); }
+};
+
+/* ============ ZIP (armazenado, sem compressão) ============ */
+const CRC = (() => { const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u8){ let c = 0xFFFFFFFF; for (let i=0;i<u8.length;i++) c = CRC[(c^u8[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function zipar(arquivos){ // [{nome, dados:Uint8Array}]
+  const enc = new TextEncoder(); const partes = []; const central = []; let pos = 0;
+  const d = new Date(); const tm = (d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1); const dt = ((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();
+  for (const a of arquivos) {
+    const nome = enc.encode(a.nome); const crc = crc32(a.dados); const n = a.dados.length;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(8,0,true); h.setUint16(10,tm,true); h.setUint16(12,dt,true);
+    h.setUint32(14,crc,true); h.setUint32(18,n,true); h.setUint32(22,n,true); h.setUint16(26,nome.length,true); h.setUint16(28,0,true);
+    partes.push(h.buffer, nome, a.dados);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint16(10,0,true); c.setUint16(12,tm,true); c.setUint16(14,dt,true);
+    c.setUint32(16,crc,true); c.setUint32(20,n,true); c.setUint32(24,n,true); c.setUint16(28,nome.length,true); c.setUint32(42,pos,true);
+    central.push(c.buffer, nome);
+    pos += 30 + nome.length + n;
+  }
+  const tamCentral = central.reduce((s,b)=>s+(b.byteLength||b.length),0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,arquivos.length,true); e.setUint16(10,arquivos.length,true); e.setUint32(12,tamCentral,true); e.setUint32(16,pos,true);
+  return new Blob([...partes, ...central, e.buffer], {type:'application/zip'});
+}
+async function deszipar(blob){ // -> Map nome -> Uint8Array
+  const buf = new Uint8Array(await blob.arrayBuffer()); const dv = new DataView(buf.buffer);
+  let e = -1; for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) { if (dv.getUint32(i,true) === 0x06054b50) { e = i; break; } }
+  if (e < 0) throw new Error('Arquivo não é um pacote válido.');
+  const total = dv.getUint16(e+10,true); let p = dv.getUint32(e+16,true); const dec = new TextDecoder(); const mapa = new Map();
+  for (let k=0;k<total;k++) {
+    if (dv.getUint32(p,true) !== 0x02014b50) throw new Error('Pacote danificado.');
+    const metodo = dv.getUint16(p+10,true), comp = dv.getUint32(p+20,true), nl = dv.getUint16(p+28,true), xl = dv.getUint16(p+30,true), cl = dv.getUint16(p+32,true), off = dv.getUint32(p+42,true);
+    const nome = dec.decode(buf.subarray(p+46, p+46+nl));
+    const lnl = dv.getUint16(off+26,true), lxl = dv.getUint16(off+28,true); const ini = off + 30 + lnl + lxl;
+    let dados = buf.subarray(ini, ini + comp);
+    if (metodo === 8) dados = new Uint8Array(await new Response(new Blob([dados]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else if (metodo !== 0) throw new Error('Formato de compressão não suportado.');
+    mapa.set(nome, dados); p += 46 + nl + xl + cl;
+  }
+  return mapa;
+}
+
+/* ============ Link (texto comprimido em base64url, sem sufixo) ============ */
+function b64url(u8){ let s=''; for (let i=0;i<u8.length;i+=0x8000) s += String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function deB64url(s){ s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length % 4) s += '='; const b = atob(s); const u = new Uint8Array(b.length); for (let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+async function codificar(obj){
+  const u = new TextEncoder().encode(JSON.stringify(obj));
+  if (window.CompressionStream) { const c = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); return 'z' + b64url(c); }
+  return 'u' + b64url(u);
+}
+async function decodificar(s){
+  const tipo = s[0]; let u = deB64url(s.slice(1));
+  if (tipo === 'z') u = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  return JSON.parse(new TextDecoder().decode(u));
+}
+const baseURL = () => location.origin + location.pathname;
+
+/* ============ Fotos ============ */
+function carregarImagem(blob){ return new Promise((ok, erro) => { const u = URL.createObjectURL(blob); const im = new Image(); im.onload = () => { ok(im); setTimeout(()=>URL.revokeObjectURL(u), 1000); }; im.onerror = () => erro(new Error('Imagem inválida')); im.src = u; }); }
+async function reduzir(blob, max, q){
+  let fonte, w, h;
+  if (window.createImageBitmap) { try { fonte = await createImageBitmap(blob, {imageOrientation:'from-image'}); w = fonte.width; h = fonte.height; } catch(e){ fonte = null; } }
+  if (!fonte) { fonte = await carregarImagem(blob); w = fonte.naturalWidth; h = fonte.naturalHeight; }
+  const k = Math.min(1, max / Math.max(w, h)); const cw = Math.round(w*k), ch = Math.round(h*k);
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; cv.getContext('2d').drawImage(fonte, 0, 0, cw, ch);
+  const out = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', q));
+  return {blob: out, w: cw, h: ch};
+}
+const urlFoto = new Map();
+async function hidratarFotos(){
+  for (const im of document.querySelectorAll('img[data-foto]')) {
+    const id = im.dataset.foto; if (!id) continue;
+    if (!urlFoto.has(id)) { const f = await DB.get('fotos', id); if (!f) continue; urlFoto.set(id, URL.createObjectURL(f.blob)); }
+    im.src = urlFoto.get(id);
+  }
+}
+async function salvarFoto(blob, extra){ const id = uid(); await DB.put('fotos', Object.assign({id, blob, criadaEm: agora()}, extra)); return id; }
+
+/* ============ Medições ============ */
+async function medir(oque, b, extra){ await DB.put('medicoes', {id: uid(), quando: agora(), oque, bytes: b, extra: extra || ''}); }
+
+/* ============ Estado da tela ============ */
+const S = { papel: null, view: null, p: {}, imoveis: [], vistorias: [], tarefas: [] };
+async function recarregar(){ S.imoveis = (await DB.all('imoveis')).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')); S.vistorias = await DB.all('vistorias'); S.tarefas = (await DB.all('tarefas')).sort((a,b)=>(b.abertaEm||'').localeCompare(a.abertaEm||'')); }
+async function ir(view, p = {}){ const mesma = S.view === view && JSON.stringify(p) === JSON.stringify(S.p); const y = window.scrollY; S.view = view; S.p = p; await render(); window.scrollTo(0, mesma ? y : 0); }
+async function render(){ await recarregar(); const v = VIEWS[S.view] || VIEWS.inicio; $('#app').innerHTML = await v(S.p); hidratarFotos(); }
+
+/* ============ Regras de negócio ============ */
+const itensAtivos = imv => imv.comodos.flatMap(c => c.itens.filter(i => !i.retiradoEm).map(i => ({c, i})));
+const vistoriasDe = id => S.vistorias.filter(v => v.imovelId === id).sort((a,b)=>(a.criadaEm||'').localeCompare(b.criadaEm||''));
+const emCampo = id => vistoriasDe(id).find(v => v.status === 'em_campo' || v.status === 'recebida');
+const entradaConcluida = id => vistoriasDe(id).find(v => v.tipo === 'entrada' && v.status === 'concluida');
+function referenciaPara(imovelId, tipo){
+  const conc = vistoriasDe(imovelId).filter(v => v.status === 'concluida');
+  if (tipo === 'entrada') return null;
+  if (tipo === 'encerramento') return conc.find(v => v.tipo === 'entrada') || null;
+  const ant = conc.filter(v => v.tipo !== 'encerramento'); return ant[ant.length - 1] || null;
+}
+function proximoTipo(imovelId){ return entradaConcluida(imovelId) ? 'anual' : 'entrada'; }
+function itemMudouDepois(item, ref){ if (!ref) return null; const quando = ref.criadaEm; if (item.substituidoEm && item.substituidoEm > quando) return {tipo:'substituido', data: item.substituidoEm, motivo: item.motivo}; if (item.incluidoEm && item.incluidoEm > quando) return {tipo:'incluido', data: item.incluidoEm, motivo: item.motivo}; return null; }
+async function registrarMudanca(imv, tipo, comodo, item, texto){ imv.mudancas = imv.mudancas || []; imv.mudancas.push({id: uid(), data: agora(), tipo, comodo, item, texto}); }
+const inventarioTravado = imv => !!emCampo(imv.id);
+const registrarMudancas = imv => !!entradaConcluida(imv.id);
+
+function comparar(vist, imv){
+  const ref = vist.refId ? S.vistorias.find(v => v.id === vist.refId) : null;
+  const linhas = [];
+  for (const c of vist.comodos) for (const i of c.itens) {
+    const agoraR = (vist.resultados || {})[i.id];
+    const mud = i.mudanca || null;
+    const antes = ref && !mud ? (ref.resultados || {})[i.id] : null;
+    let sit;
+    if (!agoraR || !agoraR.e) sit = 'nao_conferido';
+    else if (!ref) sit = 'registro';
+    else if (mud) sit = mud.tipo;
+    else if (!antes || !antes.e) sit = 'sem_ref';
+    else if ((agoraR.q ?? i.qtd) < (antes.q ?? i.qtd)) sit = 'faltando';
+    else if (ORDEM[agoraR.e] > ORDEM[antes.e]) sit = 'piorou';
+    else if (agoraR.e !== antes.e || (agoraR.q ?? i.qtd) !== (antes.q ?? i.qtd)) sit = 'mudou';
+    else sit = 'igual';
+    linhas.push({c, i, antes, agora: agoraR, sit, mud});
+  }
+  return {ref, linhas};
+}
+const SIT = {igual:'Igual', piorou:'Piorou', faltando:'Faltando', mudou:'Mudou', incluido:'Incluído no inventário', substituido:'Substituído', sem_ref:'Sem referência', nao_conferido:'Não conferido', registro:'Registrado'};
+const SITP = {igual:'iguais', piorou:'pioraram', faltando:'faltando', mudou:'mudaram', incluido:'incluídos no inventário', substituido:'substituídos', sem_ref:'sem referência', nao_conferido:'não conferidos', registro:'registrados'};
+const relevante = s => ['piorou','faltando','mudou','nao_conferido','sem_ref'].includes(s);
+
+/* ============ Backup (escritório) ============ */
+const temPasta = () => !!window.showDirectoryPicker;
+async function permissaoPasta(dir, pedir){ if (!dir) return false; const o = {mode:'readwrite'}; if (await dir.queryPermission(o) === 'granted') return true; if (pedir && await dir.requestPermission(o) === 'granted') return true; return false; }
+async function dadosParaBackup(){
+  return { formato: 'vistoria-backup', versao: 1, app: VERSAO_APP, geradoEm: agora(),
+    imoveis: await DB.all('imoveis'), vistorias: await DB.all('vistorias'), medicoes: await DB.all('medicoes'),
+    fotos: (await DB.all('fotos')).map(f => ({id: f.id, w: f.w, h: f.h, origem: f.origem, vistoriaId: f.vistoriaId, criadaEm: f.criadaEm})) };
+}
+async function fazerBackup(pedir){
+  const dir = await DB.kv('backupDir');
+  if (!dir || !(await permissaoPasta(dir, pedir))) return false;
+  const dados = await dadosParaBackup();
+  const fdir = await dir.getDirectoryHandle('fotos', {create:true});
+  const jaFeitas = (await DB.kv('fotosNoBackup')) || {};
+  let novas = 0;
+  for (const meta of dados.fotos) {
+    if (jaFeitas[meta.id]) continue;
+    const f = await DB.get('fotos', meta.id); if (!f) continue;
+    const fh = await fdir.getFileHandle(meta.id + '.jpg', {create:true}); const w = await fh.createWritable(); await w.write(f.blob); await w.close();
+    jaFeitas[meta.id] = 1; novas++;
+  }
+  const txt = JSON.stringify(dados);
+  const nomeDia = 'vistoria-dados-' + hojeArq() + '.json';
+  for (const nome of [nomeDia, 'vistoria-dados-ULTIMO.json']) { const fh = await dir.getFileHandle(nome, {create:true}); const w = await fh.createWritable(); await w.write(txt); await w.close(); }
+  await DB.kv('fotosNoBackup', jaFeitas); await DB.kv('ultimoBackup', agora());
+  return {novas, bytes: txt.length};
+}
+async function backupAuto(){ if (S.papel !== 'escritorio') return; try { await fazerBackup(false); } catch(e){ console.warn('backup', e); } }
+async function backupZip(){
+  const dados = await dadosParaBackup(); const arqs = [{nome:'dados.json', dados: new TextEncoder().encode(JSON.stringify(dados))}];
+  for (const meta of dados.fotos) { const f = await DB.get('fotos', meta.id); if (f) arqs.push({nome:'fotos/' + meta.id + '.jpg', dados: new Uint8Array(await f.blob.arrayBuffer())}); }
+  const z = zipar(arqs); baixar(z, 'vistoria-backup-' + hojeArq() + '.zip'); await DB.kv('ultimoBackup', agora()); await medir('Backup completo (arquivo)', z.size, dados.fotos.length + ' fotos');
+}
+async function restaurar(dados, pegarFoto){
+  if (!dados || dados.formato !== 'vistoria-backup') throw new Error('Arquivo de backup não reconhecido.');
+  for (const s of ['imoveis','vistorias','fotos','medicoes']) await DB.clear(s);
+  for (const x of dados.imoveis) await DB.put('imoveis', x);
+  for (const x of dados.vistorias) await DB.put('vistorias', x);
+  for (const x of dados.medicoes || []) await DB.put('medicoes', x);
+  let faltam = 0;
+  for (const m of dados.fotos) { const b = await pegarFoto(m.id); if (b) await DB.put('fotos', Object.assign({}, m, {blob: b})); else faltam++; }
+  await DB.kv('fotosNoBackup', {});
+  return faltam;
+}
+async function diasSemBackup(){ const u = await DB.kv('ultimoBackup'); if (!u) return null; return Math.floor((Date.now() - new Date(u).getTime()) / 86400000); }
+
+/* ============ Partes de tela ============ */
+async function topo(){
+  if (S.papel === 'escritorio') {
+    const dir = await DB.kv('backupDir'); const ult = await DB.kv('ultimoBackup'); const dias = await diasSemBackup(); let bk;
+    const ok = dir && await permissaoPasta(dir, false);
+    if (!temPasta()) bk = `<button class="btn-l btn ${dias == null || dias > 2 ? 'warn' : ''}" data-a="ajustes">${ult ? 'Backup manual: ' + dataBR(ult) : 'Sem backup ainda'}</button>`;
+    else if (!dir) bk = `<button class="btn btn-o" data-a="ajustes">Escolher pasta de backup</button>`;
+    else if (!ok) bk = `<button class="btn btn-o" data-a="reativarBackup">Backup pausado · clique para reativar</button>`;
+    else bk = `<span class="small ${dias > 2 ? 'warn' : 'ok'}">Backup automático: ${ult ? dataHoraBR(ult) : 'ainda não feito'}</span>`;
+    return `<header class="top"><div><span class="marca">Vistoria</span><span class="papel">Escritório${temPasta() ? '' : ' · neste aparelho o backup é manual'}</span></div><div class="linha">${bk}<button class="btn btn-o" data-a="ir" data-v="receber">Receber devolução</button><button class="btn-l btn" data-a="ajustes" aria-label="Ajustes">Ajustes</button></div></header>`;
+  }
+  return `<header class="top"><div><span class="marca">Vistoria</span><span class="papel">Campo</span></div><button class="btn-l btn" data-a="ajustes">Ajustes</button></header>`;
+}
+const voltar = (v, txt='Voltar', extra='') => `<button class="btn btn-l" style="align-self:flex-start" data-a="ir" data-v="${v}" ${extra}>‹ ${esc(txt)}</button>`;
+
+/* ============ Telas ============ */
+const VIEWS = {
+  async inicio(){ return S.papel === 'escritorio' ? VIEWS.carteira({}) : S.papel === 'campo' ? VIEWS.campo({}) : VIEWS.papel({}); },
+
+  async papel(){
+    return `<div class="estreito pilha" style="padding-top:28px">
+      <h1>Como este aparelho será usado?</h1>
+      <p class="mut">Cada aparelho tem um papel. Dá para mudar depois em Ajustes.</p>
+      <button class="card pilha" style="text-align:left;cursor:pointer" data-a="papel" data-v="escritorio">
+        <span class="serif" style="font-size:20px">Escritório</span>
+        <span class="mut">Arquivo central: imóveis, inventários, envio ao vistoriador, devoluções e laudos. Use um só escritório por carteira.</span>
+        <span class="small ${temPasta() ? 'ok' : 'warn'}">${temPasta() ? 'Este navegador grava o backup sozinho numa pasta do computador.' : 'Atenção: neste aparelho ou navegador o backup não é automático. Você terá de baixar o backup manualmente, e o app vai lembrar com insistência. O ideal é usar o escritório num computador com Chrome ou Edge.'}</span>
+      </button>
+      <button class="card pilha" style="text-align:left;cursor:pointer" data-a="papel" data-v="campo">
+        <span class="serif" style="font-size:20px">Campo</span>
+        <span class="mut">Para o vistoriador. Recebe a vistoria por link, registra estados e fotos e devolve o pacote ao escritório.</span>
+      </button></div>`;
+  },
+
+  /* ---------- Escritório ---------- */
+  async carteira(p){
+    const sel = S.imoveis.find(i => i.id === (p.id || S.p.id)) || S.imoveis[0];
+    const lista = S.imoveis.map(i => { const vc = emCampo(i.id); const st = vc ? (vc.status === 'em_campo' ? `<span class="small warn">${esc(TIPOS[vc.tipo])} em campo</span>` : `<span class="small warn">Devolução recebida, a conferir</span>`) : entradaConcluida(i.id) ? `<span class="small ok">Em dia</span>` : `<span class="small mut">Aguardando vistoria de entrada</span>`;
+      return `<button class="imv ${sel && sel.id === i.id ? 'sel' : ''}" data-a="ir" data-v="carteira" data-id="${i.id}"><span style="font-weight:600">${esc(i.nome)}</span>${st}</button>`; }).join('');
+    return `${await topo()}<div class="layout"><nav class="lado" aria-label="Imóveis"><h2>Imóveis administrados</h2><p class="small mut" style="margin-bottom:8px">${S.imoveis.length} imóve${S.imoveis.length === 1 ? 'l' : 'is'}</p>${lista || '<p class="mut small">Nenhum imóvel ainda.</p>'}<button class="btn btn-o" style="margin-top:10px" data-a="ir" data-v="novoImovel">Cadastrar imóvel</button></nav>
+      <main class="princ">${sel ? await detalheImovel(sel, p.aba || 'linha') : '<div class="vazio"><h2>Comece cadastrando um imóvel</h2><p>O inventário nasce de um modelo e você ajusta ao imóvel.</p></div>'}</main></div>`;
+  },
+
+  async novoImovel(){
+    return `${await topo()}<div class="wrap" style="max-width:760px"><div class="pilha">${voltar('carteira')}
+      <h1>Cadastrar imóvel</h1>
+      <div class="grade2">
+        <label class="campo">Nome do imóvel<input id="f-nome" placeholder="Ex.: Apto 207"></label>
+        <label class="campo">Endereço<input id="f-end" placeholder="Rua, número, cidade"></label>
+        <label class="campo">Proprietário(a)<input id="f-prop"></label>
+        <label class="campo">Contrato de administração desde<input id="f-desde" type="date"></label>
+      </div>
+      <h2 style="margin-top:8px">Ponto de partida do inventário</h2>
+      <label class="campo">Modelo<select id="f-modelo">${Object.entries(MODELOS).map(([k,m]) => `<option value="${k}">${esc(m.nome)}</option>`).join('')}</select></label>
+      <p class="small mut">Depois de salvar, você tira o que não existe e inclui o que é específico deste imóvel na aba Inventário.</p>
+      <div><button class="btn" data-a="salvarImovel">Salvar imóvel</button></div></div></div>`;
+  },
+
+  async enviar(p){
+    const imv = S.imoveis.find(i => i.id === p.id); const vist = S.vistorias.find(v => v.id === p.vid);
+    if (!imv || !vist) return VIEWS.carteira({});
+    const ref = vist.refId ? S.vistorias.find(v => v.id === vist.refId) : null;
+    return `${await topo()}<div class="wrap" style="max-width:820px"><div class="pilha">${voltar('carteira', 'Voltar ao imóvel', `data-id="${imv.id}"`)}
+      <h1>Enviar ao vistoriador</h1>
+      <p class="mut">${esc(imv.nome)} · ${esc(TIPOS[vist.tipo])}${ref ? ' · compara com ' + esc(TIPOS[ref.tipo].toLowerCase()) + ' de ' + dataBR(ref.criadaEm) : ''}${vist.vistoriador ? ' · ' + esc(vist.vistoriador) : ''}</p>
+      <div class="card pilha"><h3>1 · Link da vistoria</h3><p class="small mut">Só texto: inventário e estado anterior de cada item. Tamanho: <b>${bytes(vist.medidas.link)}</b>.</p>
+        <div class="cx" id="link-txt">${esc(vist.link)}</div>
+        <div class="linha"><button class="btn" data-a="copiarLink" data-id="${vist.id}">Copiar mensagem com o link</button><button class="btn btn-o" data-a="copiarSoLink" data-id="${vist.id}">Copiar só o link</button></div></div>
+      <div class="card pilha"><h3>2 · Pacote de fotos de referência</h3>
+        ${vist.medidas.pacote ? `<p class="small mut">${vist.medidas.fotosRef} fotos reduzidas da vistoria anterior. Tamanho: <b>${bytes(vist.medidas.pacote)}</b>. Envie pelo WhatsApp como <b>documento</b> (clipe › Documento), não como foto.</p><div><button class="btn" data-a="baixarPacote" data-id="${vist.id}">Baixar pacote</button></div>` : `<p class="small mut">Não há fotos de referência${vist.tipo === 'entrada' ? ' na vistoria de entrada' : ''}. Basta o link.</p>`}</div>
+      <div class="aviso info small">Enquanto a vistoria estiver em campo, o inventário deste imóvel fica travado. Quando o vistoriador devolver o pacote, use <b>Receber devolução</b>.</div>
+      <div class="linha"><button class="btn btn-o" data-a="ir" data-v="carteira" data-id="${imv.id}">Pronto</button><button class="btn btn-d" data-a="cancelarEnvio" data-id="${vist.id}">Cancelar esta vistoria</button></div></div></div>`;
+  },
+
+  async receber(p){
+    const rec = p.vid ? S.vistorias.find(v => v.id === p.vid) : null; const imv = rec && S.imoveis.find(i => i.id === rec.imovelId);
+    const recibo = rec ? baseURL() + '#r=' + rec.id + '.' + rec.codigo : '';
+    return `${await topo()}<div class="wrap" style="max-width:900px"><div class="pilha">${voltar('carteira')}
+      <h1>Receber devolução</h1>
+      ${rec ? `<ol class="pilha" style="padding:0;list-style:none">
+        <li class="card"><span class="lbl ok">1 · Conferido</span><p><b>Pacote completo</b> · ${esc(imv.nome)} · ${esc(TIPOS[rec.tipo])}</p><p class="small mut">${rec.medidas.itensConferidos} de ${rec.medidas.itensTotal} itens conferidos · ${rec.medidas.fotosDevolucao} fotos · ${rec.sugestoes.length} sugest${rec.sugestoes.length === 1 ? 'ão' : 'ões'} · ${bytes(rec.medidas.devolucao)}</p></li>
+        <li class="card"><span class="lbl ok">2 · Gravado</span><p><b>No arquivo central</b>${(await DB.kv('backupDir')) ? ' e no backup' : ''}</p></li>
+        <li class="card pilha"><span class="lbl" style="color:var(--acc)">3 · Recibo para o vistoriador</span><p class="small mut">Só depois de abrir este recibo o celular do vistoriador apaga a vistoria. Código: <b>${esc(rec.codigo)}</b></p>
+          <div class="linha"><button class="btn" data-a="copiarRecibo" data-id="${rec.id}">Copiar mensagem com o recibo</button><button class="btn btn-o" data-a="copiar" data-t="${esc(recibo)}">Copiar só o link</button></div></li></ol>
+        <div><button class="btn" data-a="ir" data-v="conferir" data-vid="${rec.id}">Ver o que mudou</button></div>`
+      : `<div class="card pilha"><p>Escolha o arquivo de devolução que o vistoriador mandou (termina em <b>.zip</b>). No WhatsApp Web, baixe o documento antes.</p>
+        <label class="btn" style="align-self:flex-start">Escolher arquivo<input type="file" accept=".zip,application/zip" class="hide" data-c="importarDevolucao"></label></div>`}
+      </div></div>`;
+  },
+
+  async conferir(p){
+    const vist = S.vistorias.find(v => v.id === p.vid); if (!vist) return VIEWS.carteira({});
+    const imv = S.imoveis.find(i => i.id === vist.imovelId);
+    const {ref, linhas} = comparar(vist, imv);
+    const cont = {}; for (const l of linhas) cont[l.sit] = (cont[l.sit] || 0) + 1;
+    const mostrar = p.todos ? linhas : linhas.filter(l => l.sit !== 'igual' && l.sit !== 'registro');
+    const difs = mostrar.map(l => {
+      const cat = (vist.classif || {})[l.i.id] ?? (l.sit === 'faltando' ? 'faltando' : '');
+      const fA = l.antes && l.antes.f && l.antes.f[0], fN = l.agora && l.agora.f && l.agora.f[0];
+      const txtA = l.antes ? `${esc(l.antes.e)}${l.i.qtd > 1 || (l.antes.q ?? 1) !== (l.agora?.q ?? 1) ? ' · ' + (l.antes.q ?? l.i.qtd) + ' un' : ''}` : '';
+      const txtN = l.agora && l.agora.e ? `${esc(l.agora.e)}${l.i.qtd > 1 || (l.antes && (l.antes.q ?? 1) !== (l.agora.q ?? 1)) ? ' · ' + (l.agora.q ?? l.i.qtd) + ' un' : ''}` : 'não conferido';
+      return `<div class="dif">${fA ? `<img class="ft" data-foto="${fA}" alt="Antes">` : `<div class="ftv">${ref ? 'sem foto' : '—'}</div>`}${fN ? `<img class="ft" data-foto="${fN}" alt="Agora">` : `<div class="ftv">sem foto</div>`}
+        <div class="pilha" style="gap:4px"><span class="lbl ${relevante(l.sit) ? 'warn' : ''}">${esc(SIT[l.sit])} · ${esc(l.c.nome)}</span><b>${esc(l.i.nome)}${txtA ? ': ' + txtA + ' → ' + txtN : ': ' + txtN}</b>
+        ${l.mud ? `<span class="small mut">${l.mud.tipo === 'incluido' ? 'Incluído' : 'Substituído'} no inventário em ${dataBR(l.mud.data)}${l.mud.motivo ? ' · ' + esc(l.mud.motivo) : ''}. Não é divergência.</span>` : ''}
+        ${l.agora && l.agora.o ? `<span class="small">Obs. do vistoriador: ${esc(l.agora.o)}</span>` : ''}
+        ${ref && relevante(l.sit) && l.sit !== 'nao_conferido' ? `<label class="campo" style="max-width:260px">Classificação<select data-c="classif" data-vid="${vist.id}" data-item="${l.i.id}">${Object.entries(CATS).map(([k,v]) => `<option value="${k}" ${k === cat ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}</div></div>`; }).join('');
+    const sug = vist.sugestoes.map(s => `<div class="pilha" style="gap:6px;padding:10px 0;border-top:1px solid var(--line)"><div><b>${esc(s.nome)}</b> · ${esc((vist.comodos.find(c => c.id === s.comodoId) || {}).nome || '')}</div>${s.obs ? `<span class="small mut">${esc(s.obs)}</span>` : ''}<div class="thumbs">${(s.f || []).map(f => `<img data-foto="${f}" alt="">`).join('')}</div>
+      ${s.decisao ? `<span class="tag ${s.decisao === 'aceita' ? 'g' : ''}">${s.decisao === 'aceita' ? 'Aceita: incluída no inventário' : 'Recusada'}</span>` : vist.status === 'concluida' ? '' : `<div class="linha"><button class="btn" data-a="sugestao" data-vid="${vist.id}" data-sid="${s.id}" data-v="aceita">Aceitar</button><button class="btn btn-o" data-a="sugestao" data-vid="${vist.id}" data-sid="${s.id}" data-v="recusada">Recusar</button></div>`}</div>`).join('');
+    const pend = vist.sugestoes.filter(s => !s.decisao).length;
+    const resumo = ref ? [['igual','iguais'],['piorou','pioraram'],['faltando','faltando'],['mudou','mudaram'],['incluido','incluídos'],['substituido','substituídos'],['nao_conferido','não conferidos']] : [['registro','registrados'],['nao_conferido','não conferidos']];
+    return `${await topo()}<div class="wrap"><div class="pilha">${voltar('carteira', 'Voltar ao imóvel', `data-id="${imv.id}"`)}
+      <div><h1>O que mudou</h1><p class="mut">${esc(imv.nome)} · ${esc(TIPOS[vist.tipo])} · ${ref ? 'comparada à ' + esc(TIPOS[ref.tipo].toLowerCase()) + ' de ' + dataBR(ref.criadaEm) : 'primeiro registro do imóvel, sem comparação'}</p></div>
+      <div class="linha" style="align-items:flex-start;gap:24px">
+      <section style="flex:999 1 460px;min-width:0"><div class="resumo">${resumo.map(([k,t]) => `<div><div class="num">${cont[k] || 0}</div><span class="small mut">${t}</span></div>`).join('')}</div>
+        ${difs || `<p class="vazio">${ref ? 'Nenhuma diferença.' : 'Todos os itens foram registrados.'}</p>`}
+        <button class="btn btn-l" style="margin-top:8px" data-a="ir" data-v="conferir" data-vid="${vist.id}" data-todos="${p.todos ? '' : '1'}">${p.todos ? 'Mostrar só as diferenças' : 'Mostrar todos os itens'}</button></section>
+      <aside style="flex:1 1 300px;min-width:0;max-width:420px" class="pilha">
+        <div class="card"><h3>Sugestões de inventário</h3><p class="small mut">Vieram do vistoriador. Só entram no inventário se você aceitar.</p>${sug || '<p class="small mut" style="margin-top:8px">Nenhuma sugestão.</p>'}</div>
+        <div class="card pilha"><h3>Laudo</h3>
+          <div class="linha"><button class="btn" data-a="laudo" data-vid="${vist.id}">Gerar laudo em PDF</button></div>
+          ${vist.medidas.pdf ? `<p class="small mut">Último PDF: ${bytes(vist.medidas.pdf)}</p>` : ''}
+          ${vist.status === 'concluida' ? `<p class="small ok">Vistoria concluída em ${dataBR(vist.concluidaEm)}.</p>` : `<button class="btn btn-o" data-a="concluir" data-vid="${vist.id}" ${pend ? 'disabled' : ''}>Concluir vistoria</button>${pend ? '<p class="small warn">Decida as sugestões antes de concluir.</p>' : '<p class="small mut">Ao concluir, esta vistoria vira a referência da próxima.</p>'}`}</div></aside></div></div></div>`;
+  },
+
+  async ajustes(){
+    const papel = S.papel; const dir = await DB.kv('backupDir'); const ult = await DB.kv('ultimoBackup');
+    const med = (await DB.all('medicoes')).sort((a,b)=>b.quando.localeCompare(a.quando));
+    const ok = dir && await permissaoPasta(dir, false);
+    return `${await topo()}<div class="wrap" style="max-width:860px"><div class="pilha">${voltar('inicio')}
+      <h1>Ajustes</h1>
+      <div class="card pilha"><h3>Papel deste aparelho</h3><p>Atual: <b>${papel === 'escritorio' ? 'Escritório' : 'Campo'}</b></p><div><button class="btn btn-o" data-a="trocarPapel">Trocar papel</button></div></div>
+      ${papel === 'escritorio' ? `<div class="card pilha"><h3>Backup</h3>
+        ${temPasta() ? `<p class="small mut">O app grava sozinho numa pasta do computador. Escolha uma pasta sincronizada (Google Drive ou OneDrive) para ter cópia fora do computador. Fotos são gravadas uma vez; os dados vão num arquivo por dia.</p>
+          <p>Pasta: <b>${dir ? esc(dir.name) : 'nenhuma'}</b>${dir && !ok ? ' <span class="warn">(pausada: clique em Reativar)</span>' : ''} · Último backup: <b>${ult ? dataHoraBR(ult) : 'nunca'}</b></p>
+          <div class="linha"><button class="btn" data-a="escolherPasta">${dir ? 'Trocar pasta' : 'Escolher pasta'}</button>${dir ? `<button class="btn btn-o" data-a="reativarBackup">${ok ? 'Fazer backup agora' : 'Reativar'}</button>` : ''}</div>`
+        : `<p class="warn small">Neste aparelho ou navegador o backup automático não está disponível. Baixe o backup sempre que fizer mudanças e guarde fora do aparelho.</p><p>Último backup: <b>${ult ? dataHoraBR(ult) : 'nunca'}</b></p>`}
+        <div class="linha"><button class="btn btn-o" data-a="backupZip">Baixar backup completo (.zip)</button></div>
+        <h3 style="margin-top:8px">Restaurar</h3><p class="small mut">Substitui todos os dados deste aparelho pelos do backup.</p>
+        <div class="linha">${temPasta() ? '<button class="btn btn-o" data-a="restaurarPasta">Restaurar de uma pasta de backup</button>' : ''}<label class="btn btn-o">Restaurar de um .zip<input type="file" accept=".zip" class="hide" data-c="restaurarZip"></label></div></div>` : ''}
+      <div class="card pilha"><h3>Medições do protótipo</h3><p class="small mut">Tamanhos registrados para a prova de conceito.</p>
+        ${med.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px"><thead><tr><th style="text-align:left;padding:6px">Quando</th><th style="text-align:left;padding:6px">O quê</th><th style="text-align:right;padding:6px">Tamanho</th><th style="text-align:left;padding:6px">Detalhe</th></tr></thead><tbody>${med.map(m => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px">${dataHoraBR(m.quando)}</td><td style="padding:6px">${esc(m.oque)}</td><td style="padding:6px;text-align:right">${bytes(m.bytes)}</td><td style="padding:6px" class="mut">${esc(m.extra)}</td></tr>`).join('')}</tbody></table></div><div><button class="btn btn-o" data-a="copiarMedicoes">Copiar medições</button></div>` : '<p class="small mut">Nada medido ainda.</p>'}</div>
+      <p class="small mut">Versão ${VERSAO_APP}</p></div></div>`;
+  },
+
+  /* ---------- Campo ---------- */
+  async campo(){
+    const lista = S.tarefas.map(t => `<button class="card pilha" style="text-align:left;cursor:pointer;gap:4px" data-a="ir" data-v="tarefa" data-id="${t.id}"><span class="serif" style="font-size:19px">${esc(t.p.imovel.nome)}</span><span class="small mut">${esc(TIPOS[t.p.tipo])} · recebida em ${dataBR(t.abertaEm)}</span>
+      <span class="small ${t.status === 'aberta' ? '' : 'warn'}">${t.status === 'aberta' ? progresso(t).feitos + ' de ' + progresso(t).total + ' itens conferidos' : 'Devolvida em ' + dataHoraBR(t.devolvidaEm) + ' · aguardando recibo do escritório'}</span></button>`).join('');
+    return `${await topo()}<div class="estreito pilha"><h1>Vistorias</h1>${lista || `<div class="card pilha"><p>Nenhuma vistoria neste aparelho.</p><p class="small mut">Abra o link que o escritório mandou pelo WhatsApp. A vistoria aparece aqui.</p></div>`}</div>`;
+  },
+
+  async tarefa(p){
+    const t = S.tarefas.find(x => x.id === p.id); if (!t) return VIEWS.campo({});
+    const pr = progresso(t);
+    const coms = t.p.comodos.map(c => { const f = c.itens.filter(i => t.res[i.id] && t.res[i.id].e).length; const sg = t.sug.filter(s => s.comodoId === c.id).length;
+      return `<button class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;text-align:left;width:100%" data-a="ir" data-v="comodo" data-id="${t.id}" data-c="${c.id}"><span class="pilha" style="gap:2px"><span class="serif" style="font-size:18px">${esc(c.nome)}</span><span class="small mut">${f} de ${c.itens.length} itens${sg ? ' · ' + sg + ' sugest' + (sg === 1 ? 'ão' : 'ões') : ''}</span></span><span class="tag ${f === c.itens.length ? 'g' : ''}">${f === c.itens.length ? 'Pronto' : 'Abrir'}</span></button>`; }).join('');
+    const faltaPacote = t.p.pacote && !t.pacoteOk;
+    return `${await topo()}<div class="estreito pilha">${voltar('campo', 'Vistorias')}
+      <div><h1>${esc(t.p.imovel.nome)}</h1><p class="mut">${esc(TIPOS[t.p.tipo])}${t.p.imovel.endereco ? ' · ' + esc(t.p.imovel.endereco) : ''}</p>${t.p.ref ? `<p class="small mut">Compara com a ${esc(TIPOS[t.p.ref.tipo].toLowerCase())} de ${dataBR(t.p.ref.data)}</p>` : ''}</div>
+      <div class="progresso" aria-label="Progresso"><div style="width:${pr.total ? Math.round(100*pr.feitos/pr.total) : 0}%"></div></div><p class="small mut">${pr.feitos} de ${pr.total} itens conferidos · ${pr.fotos} fotos</p>
+      ${t.status !== 'aberta' ? `<div class="aviso pilha"><b>Devolvida em ${dataHoraBR(t.devolvidaEm)}.</b><span class="small">Não apague nada até o escritório mandar o recibo. Se precisar, gere o pacote de novo.</span><div class="linha"><button class="btn btn-o" data-a="ir" data-v="devolver" data-id="${t.id}">Gerar o pacote de novo</button><button class="btn btn-l" data-a="reabrir" data-id="${t.id}">Reabrir para corrigir</button></div></div>` : ''}
+      ${faltaPacote ? `<div class="aviso pilha"><b>Falta o pacote de fotos de referência.</b><span class="small">O escritório mandou um arquivo .zip no WhatsApp. Toque nele, escolha "Salvar em Arquivos" e depois escolha o arquivo aqui.</span><label class="btn" style="align-self:flex-start">Escolher pacote<input type="file" class="hide" data-c="importarPacote" data-id="${t.id}"></label><span class="small mut">Dá para começar sem as fotos de referência, mas a comparação no local fica mais difícil.</span></div>` : ''}
+      ${coms}
+      <div class="fixo"><button class="btn" data-a="ir" data-v="devolver" data-id="${t.id}">Finalizar e devolver</button></div></div>`;
+  },
+
+  async comodo(p){
+    const t = S.tarefas.find(x => x.id === p.id); if (!t) return VIEWS.campo({});
+    const ci = t.p.comodos.findIndex(c => c.id === p.c); const c = t.p.comodos[ci]; const prox = t.p.comodos[ci + 1];
+    const itens = c.itens.map(i => {
+      const r = t.res[i.id] || {}; const a = i.ant; const piorou = a && r.e && ORDEM[r.e] > ORDEM[a.e]; const menos = a && r.e && (r.q ?? i.qtd) < (a.q ?? i.qtd);
+      const rf = t.refFotos && t.refFotos[i.id];
+      return `<div class="citem ${r.e ? 'feito' : ''}" id="it-${i.id}">
+        <div style="display:flex;justify-content:space-between;gap:10px"><div><div style="font-weight:600;font-size:17px">${esc(i.nome)}</div>
+          ${a ? `<div class="small mut">Anterior: ${esc(a.e)}${i.qtd > 1 ? ' · ' + (a.q ?? i.qtd) + ' un' : ''}${a.o ? ' · ' + esc(a.o) : ''}</div>` : i.nota ? `<div class="small mut">${esc(i.nota)}</div>` : t.p.ref ? '' : `<div class="small mut">Primeiro registro${i.qtd > 1 ? ' · esperado ' + i.qtd + ' un' : ''}</div>`}</div>
+          ${rf ? `<img data-foto="${rf}" alt="Foto anterior" style="width:64px;height:64px;object-fit:cover;border-radius:6px;background:#E7E3D9;flex:none">` : ''}</div>
+        <div class="est">${ESTADOS.map(e => `<button aria-pressed="${r.e === e}" data-a="estado" data-id="${t.id}" data-item="${i.id}" data-v="${e}">${e}</button>`).join('')}</div>
+        ${i.qtd > 1 || (a && a.q > 1) ? `<label class="campo">Quantidade encontrada (esperado ${a ? (a.q ?? i.qtd) : i.qtd})<input type="number" inputmode="numeric" min="0" value="${r.q ?? (a ? (a.q ?? i.qtd) : i.qtd)}" data-c="qtd" data-id="${t.id}" data-item="${i.id}"></label>` : ''}
+        <label class="campo">Observação<input value="${esc(r.o || '')}" placeholder="Ex.: porta com folga" data-c="obs" data-id="${t.id}" data-item="${i.id}"></label>
+        <div class="linha"><div class="thumbs">${(r.f || []).map(f => `<img data-foto="${f}" alt="Foto">`).join('')}</div><label class="fotobtn">Foto<input type="file" accept="image/*" class="hide" data-c="foto" data-id="${t.id}" data-item="${i.id}"></label></div>
+        ${(piorou || menos) && !(r.f || []).length ? `<p class="small warn">Mudou desde a vistoria anterior. Tire uma foto.</p>` : ''}</div>`; }).join('');
+    const sugs = t.sug.filter(s => s.comodoId === c.id).map(s => `<div class="citem"><div style="font-weight:600">${esc(s.nome)} <span class="tag b">sugestão</span></div>${s.obs ? `<div class="small mut">${esc(s.obs)}</div>` : ''}<div class="thumbs">${(s.f||[]).map(f => `<img data-foto="${f}" alt="">`).join('')}</div><div><button class="btn btn-l" data-a="apagarSug" data-id="${t.id}" data-sid="${s.id}">Remover sugestão</button></div></div>`).join('');
+    const temAnt = c.itens.some(i => i.ant && !(t.res[i.id] && t.res[i.id].e));
+    return `${await topo()}<div class="estreito pilha">${voltar('tarefa', 'Cômodos', `data-id="${t.id}"`)}
+      <div><h1>${esc(c.nome)}</h1><p class="small mut">${esc(t.p.imovel.nome)} · cômodo ${ci + 1} de ${t.p.comodos.length}</p></div>
+      ${temAnt && t.status === 'aberta' ? `<button class="btn btn-o" data-a="iguais" data-id="${t.id}" data-c="${c.id}">Marcar os itens que faltam como iguais à anterior</button>` : ''}
+      ${itens}${sugs}
+      <div class="card pilha"><h3>Item fora do inventário?</h3><p class="small mut">Encontrou algo que não está na lista? Sugira ao escritório, que decide se entra.</p>
+        <label class="campo">Nome do item<input id="sug-nome" placeholder="Ex.: Rede de descanso"></label><label class="campo">Observação<input id="sug-obs"></label>
+        <div class="linha"><label class="fotobtn">Foto (opcional)<input type="file" accept="image/*" class="hide" id="sug-foto"></label><button class="btn btn-o" data-a="sugerir" data-id="${t.id}" data-c="${c.id}">Sugerir ao escritório</button></div></div>
+      <div class="fixo">${prox ? `<button class="btn" data-a="ir" data-v="comodo" data-id="${t.id}" data-c="${prox.id}">Próximo: ${esc(prox.nome)}</button>` : `<button class="btn" data-a="ir" data-v="tarefa" data-id="${t.id}">Voltar aos cômodos</button>`}</div></div>`;
+  },
+
+  async devolver(p){
+    const t = S.tarefas.find(x => x.id === p.id); if (!t) return VIEWS.campo({});
+    const pr = progresso(t);
+    return `${await topo()}<div class="estreito pilha">${voltar('tarefa', 'Cômodos', `data-id="${t.id}"`)}
+      <h1>Finalizar e devolver</h1>
+      <div class="card pilha"><p><b>${pr.feitos} de ${pr.total}</b> itens conferidos · <b>${pr.fotos}</b> fotos · <b>${t.sug.length}</b> sugest${t.sug.length === 1 ? 'ão' : 'ões'}</p>
+        ${pr.feitos < pr.total ? `<p class="warn small">Faltam ${pr.total - pr.feitos} itens. Eles vão aparecer como "não conferidos" no laudo.</p>` : '<p class="ok small">Todos os itens conferidos.</p>'}</div>
+      <div class="aviso info small">O app monta um arquivo .zip com os dados e as fotos. Mande ao escritório pelo WhatsApp (como documento) ou por e-mail. A vistoria continua neste aparelho até o escritório mandar o recibo.</div>
+      <button class="btn" data-a="gerarDevolucao" data-id="${t.id}">Gerar e enviar o pacote</button>
+      ${t.devolucaoBytes ? `<p class="small mut">Último pacote: ${bytes(t.devolucaoBytes)} · código ${esc(t.codigo)}</p>` : ''}</div>`;
+  }
+};
+
+function progresso(t){ let total = 0, feitos = 0, fotos = 0; for (const c of t.p.comodos) for (const i of c.itens) { total++; const r = t.res[i.id]; if (r && r.e) feitos++; if (r && r.f) fotos += r.f.length; } for (const s of t.sug) fotos += (s.f || []).length; return {total, feitos, fotos}; }
+
+async function detalheImovel(imv, aba){
+  const vs = vistoriasDe(imv.id); const vc = emCampo(imv.id);
+  const prox = proximoTipo(imv.id);
+  let corpo = '';
+  if (aba === 'linha') {
+    const ev = [];
+    for (const v of vs) ev.push({d: v.criadaEm, h: `<b class="serif" style="font-size:18px">${esc(TIPOS[v.tipo])}</b><span class="small mut">${v.status === 'concluida' ? 'Concluída em ' + dataBR(v.concluidaEm) : v.status === 'recebida' ? 'Devolução recebida, a conferir' : 'Em campo desde ' + dataBR(v.enviadaEm)}${v.vistoriador ? ' · ' + esc(v.vistoriador) : ''}${v.medidas && v.medidas.itensConferidos != null ? ' · ' + v.medidas.itensConferidos + ' itens conferidos' : ''}</span>
+      <div class="linha">${v.status === 'em_campo' ? `<button class="btn btn-l" data-a="ir" data-v="enviar" data-id="${imv.id}" data-vid="${v.id}">Ver link e pacote</button>` : `<button class="btn btn-l" data-a="ir" data-v="conferir" data-vid="${v.id}">${v.status === 'recebida' ? 'Conferir' : 'Ver o que mudou'}</button><button class="btn btn-l" data-a="laudo" data-vid="${v.id}">Laudo PDF</button>`}</div>`});
+    for (const m of imv.mudancas || []) ev.push({d: m.data, h: `<b>Inventário: ${esc(m.texto)}</b><span class="small mut">${esc(m.comodo)}</span>`});
+    ev.sort((a,b) => (a.d||'').localeCompare(b.d||''));
+    corpo = (ev.length ? ev.map(e => `<div class="tl"><span class="lbl" style="padding-top:3px">${dataBR(e.d)}</span><div class="pilha" style="gap:2px">${e.h}</div></div>`).join('') : '<p class="mut" style="padding:12px 0">Nenhum registro ainda.</p>')
+      + (vc ? `<div class="aviso small" style="margin-top:14px">${vc.status === 'em_campo' ? 'Há uma vistoria em campo. Receba a devolução antes de começar outra.' : 'Há uma devolução recebida para conferir e concluir.'}</div>`
+         : `<div class="card pilha" style="margin-top:16px"><h3>Próxima: ${esc(TIPOS[prox])}</h3><p class="small mut">${prox === 'entrada' ? 'Registra o estado de cada item. Vira a referência do contrato.' : 'Compara com a vistoria anterior.'}</p>
+           <div class="grade2"><label class="campo">Tipo<select id="nv-tipo">${(prox === 'entrada' ? ['entrada'] : ['anual','encerramento']).map(t => `<option value="${t}">${TIPOS[t]}</option>`).join('')}</select></label><label class="campo">Vistoriador(a)<input id="nv-quem" placeholder="Nome"></label></div>
+           <div><button class="btn" data-a="novaVistoria" data-id="${imv.id}" ${itensAtivos(imv).length ? '' : 'disabled'}>Preparar e enviar ao vistoriador</button></div>${itensAtivos(imv).length ? '' : '<p class="small warn">O inventário está vazio.</p>'}</div>`);
+  } else {
+    const trav = inventarioTravado(imv); const reg = registrarMudancas(imv);
+    corpo = `${trav ? '<div class="aviso small" style="margin:10px 0">Inventário travado enquanto há vistoria em campo ou a conferir.</div>' : reg ? '<p class="small mut" style="margin:10px 0">A entrada já foi concluída: cada mudança fica registrada com data e motivo.</p>' : '<p class="small mut" style="margin:10px 0">Ajuste livremente antes da vistoria de entrada.</p>'}
+      ${imv.comodos.map(c => `<div class="com"><div class="com-h"><b class="serif" style="font-size:18px">${esc(c.nome)}</b>${trav ? '' : `<div class="linha"><button class="btn btn-l" data-a="addItem" data-id="${imv.id}" data-c="${c.id}">+ Item</button>${c.itens.some(i => !i.retiradoEm) ? '' : `<button class="btn btn-l" data-a="rmComodo" data-id="${imv.id}" data-c="${c.id}">Remover cômodo</button>`}</div>`}</div>
+        ${c.itens.filter(i => !i.retiradoEm).map(i => `<div class="it"><span>${esc(i.nome)}${i.qtd > 1 ? ` <span class="mut">· ${i.qtd} un</span>` : ''}${i.incluidoEm && reg ? ` <span class="tag b">incluído ${dataBR(i.incluidoEm)}</span>` : ''}${i.substituidoEm ? ` <span class="tag b">substituído ${dataBR(i.substituidoEm)}</span>` : ''}</span>${trav ? '' : `<span class="linha"><button class="btn btn-l" data-a="qtdItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">Qtd</button>${reg ? `<button class="btn btn-l" data-a="substItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">Substituir</button>` : ''}<button class="btn btn-l" data-a="rmItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">${reg ? 'Retirar' : 'Remover'}</button></span>`}</div>`).join('') || '<div class="it mut">Sem itens.</div>'}</div>`).join('')}
+      ${trav ? '' : `<div class="linha"><button class="btn btn-o" data-a="addComodo" data-id="${imv.id}">+ Cômodo</button></div>`}`;
+  }
+  return `<div class="pilha" style="gap:2px"><h1 style="font-size:30px">${esc(imv.nome)}</h1><p class="mut small">${[imv.endereco, imv.proprietario && 'proprietário(a) ' + imv.proprietario, imv.contratoDesde && 'contrato desde ' + dataBR(imv.contratoDesde + 'T12:00')].filter(Boolean).map(esc).join(' · ')}</p></div>
+    <div class="abas" role="tablist"><button class="aba ${aba === 'linha' ? 'sel' : ''}" role="tab" aria-selected="${aba === 'linha'}" data-a="ir" data-v="carteira" data-id="${imv.id}" data-aba="linha">Linha do tempo</button><button class="aba ${aba === 'inv' ? 'sel' : ''}" role="tab" aria-selected="${aba === 'inv'}" data-a="ir" data-v="carteira" data-id="${imv.id}" data-aba="inv">Inventário (${itensAtivos(imv).length})</button></div>${corpo}`;
+}
+
+/* ============ Ações ============ */
+async function salvarImovelAtual(imv){ await DB.put('imoveis', imv); await backupAuto(); }
+const A = {
+  async ir(d){ const p = {}; for (const k of ['id','vid','c','aba','todos']) if (d[k]) p[k] = d[k]; await ir(d.v, p); },
+  async ajustes(){ await ir('ajustes'); },
+  async copiar(d){ await copiar(d.t); },
+  async papel(d){ await DB.kv('papel', d.v); S.papel = d.v; await ir('inicio'); },
+  async trocarPapel(){ if (!confirm('Trocar o papel deste aparelho? Os dados não são apagados.')) return; await DB.kv('papel', null); S.papel = null; await ir('papel'); },
+  async salvarImovel(){
+    const nome = $('#f-nome').value.trim(); if (!nome) { toast('Dê um nome ao imóvel.'); return; }
+    const m = MODELOS[$('#f-modelo').value];
+    const imv = {id: uid(), nome, endereco: $('#f-end').value.trim(), proprietario: $('#f-prop').value.trim(), contratoDesde: $('#f-desde').value, modelo: m.nome, criadoEm: agora(), mudancas: [],
+      comodos: m.comodos.map(([cn, its]) => ({id: uid(), nome: cn, itens: its.map(([n, q]) => ({id: uid(), nome: n, qtd: q}))}))};
+    await salvarImovelAtual(imv); toast('Imóvel salvo. Ajuste o inventário.'); await ir('carteira', {id: imv.id, aba: 'inv'});
+  },
+  async addComodo(d){ const nome = prompt('Nome do cômodo:'); if (!nome) return; const imv = await DB.get('imoveis', d.id); imv.comodos.push({id: uid(), nome: nome.trim(), itens: []}); if (registrarMudancas(imv)) await registrarMudanca(imv, 'comodo', nome.trim(), '', 'Cômodo incluído: ' + nome.trim()); await salvarImovelAtual(imv); await render(); },
+  async rmComodo(d){ const imv = await DB.get('imoveis', d.id); const c = imv.comodos.find(x => x.id === d.c); if (registrarMudancas(imv) && c.itens.length) { toast('Retire os itens antes.'); return; } if (!confirm('Remover o cômodo ' + c.nome + '?')) return; imv.comodos = imv.comodos.filter(x => x.id !== d.c); await salvarImovelAtual(imv); await render(); },
+  async addItem(d){
+    const nome = prompt('Nome do item:'); if (!nome) return; const q = parseInt(prompt('Quantidade:', '1') || '1', 10) || 1;
+    const imv = await DB.get('imoveis', d.id); const c = imv.comodos.find(x => x.id === d.c); const it = {id: uid(), nome: nome.trim(), qtd: q};
+    if (registrarMudancas(imv)) { const motivo = prompt('Motivo da inclusão (ex.: compra do proprietário):') || ''; it.incluidoEm = agora(); it.motivo = motivo; await registrarMudanca(imv, 'incluido', c.nome, it.nome, 'Incluído: ' + it.nome + (motivo ? ' · ' + motivo : '')); }
+    c.itens.push(it); await salvarImovelAtual(imv); await render();
+  },
+  async qtdItem(d){ const imv = await DB.get('imoveis', d.id); const c = imv.comodos.find(x => x.id === d.c); const it = c.itens.find(x => x.id === d.item); const q = prompt('Quantidade de "' + it.nome + '":', it.qtd); if (q == null) return; const n = parseInt(q, 10); if (!(n >= 1)) return; if (registrarMudancas(imv) && n !== it.qtd) await registrarMudanca(imv, 'qtd', c.nome, it.nome, 'Quantidade de ' + it.nome + ': ' + it.qtd + ' → ' + n); it.qtd = n; await salvarImovelAtual(imv); await render(); },
+  async rmItem(d){
+    const imv = await DB.get('imoveis', d.id); const c = imv.comodos.find(x => x.id === d.c); const it = c.itens.find(x => x.id === d.item);
+    if (registrarMudancas(imv)) { const motivo = prompt('Motivo da retirada de "' + it.nome + '":'); if (motivo == null) return; it.retiradoEm = agora(); it.motivo = motivo; await registrarMudanca(imv, 'retirado', c.nome, it.nome, 'Retirado: ' + it.nome + (motivo ? ' · ' + motivo : '')); }
+    else { if (!confirm('Remover "' + it.nome + '"?')) return; c.itens = c.itens.filter(x => x.id !== d.item); }
+    await salvarImovelAtual(imv); await render();
+  },
+  async substItem(d){ const imv = await DB.get('imoveis', d.id); const c = imv.comodos.find(x => x.id === d.c); const it = c.itens.find(x => x.id === d.item); const motivo = prompt('Motivo da substituição de "' + it.nome + '" (ex.: reposição após avaria):'); if (motivo == null) return; it.substituidoEm = agora(); it.motivo = motivo; await registrarMudanca(imv, 'substituido', c.nome, it.nome, 'Substituído: ' + it.nome + (motivo ? ' · ' + motivo : '')); await salvarImovelAtual(imv); await render(); },
+
+  async novaVistoria(d){
+    const imv = await DB.get('imoveis', d.id); if (emCampo(imv.id)) { toast('Já há uma vistoria em andamento.'); return; }
+    const tipo = $('#nv-tipo').value; const quem = $('#nv-quem').value.trim();
+    const ref = referenciaPara(imv.id, tipo);
+    if (tipo !== 'entrada' && !ref) { toast('Não há vistoria anterior concluída para comparar.'); return; }
+    const vist = {id: uid(), imovelId: imv.id, tipo, status: 'em_campo', criadaEm: agora(), enviadaEm: agora(), vistoriador: quem, refId: ref ? ref.id : null, resultados: {}, sugestoes: [], classif: {}, medidas: {}};
+    vist.comodos = imv.comodos.map(c => ({id: c.id, nome: c.nome, itens: c.itens.filter(i => !i.retiradoEm).map(i => { const mud = itemMudouDepois(i, ref); return {id: i.id, nome: i.nome, qtd: i.qtd, mudanca: mud}; })})).filter(c => c.itens.length);
+    // fotos de referência reduzidas
+    const arqs = []; const mapaRef = {};
+    if (ref) for (const c of vist.comodos) for (const i of c.itens) { if (i.mudanca) continue; const r = (ref.resultados || {})[i.id]; const fid = r && r.f && r.f[0]; if (!fid) continue; const f = await DB.get('fotos', fid); if (!f) continue; const red = await reduzir(f.blob, REF_MAX, REF_Q); const nome = 'ref/' + i.id + '.jpg'; arqs.push({nome, dados: new Uint8Array(await red.blob.arrayBuffer())}); mapaRef[i.id] = nome; }
+    const payload = {t: 'tarefa', v: 1, id: vist.id, tipo, imovel: {nome: imv.nome, endereco: imv.endereco || ''}, ref: ref ? {tipo: ref.tipo, data: ref.criadaEm} : null, pacote: arqs.length > 0, quem,
+      comodos: vist.comodos.map(c => ({id: c.id, nome: c.nome, itens: c.itens.map(i => { const r = ref && !i.mudanca ? (ref.resultados || {})[i.id] : null; const o = {id: i.id, nome: i.nome, qtd: i.qtd}; if (r && r.e) o.ant = {e: r.e, q: r.q ?? i.qtd, o: r.o || ''}; if (i.mudanca) o.nota = (i.mudanca.tipo === 'incluido' ? 'Incluído no inventário em ' : 'Substituído em ') + dataBR(i.mudanca.data); return o; })}))};
+    vist.link = baseURL() + '#v=' + await codificar(payload);
+    vist.medidas.link = new TextEncoder().encode(vist.link).length;
+    if (arqs.length) { const man = {tipo: 'referencia', vistoriaId: vist.id, fotos: mapaRef}; arqs.unshift({nome: 'manifesto.json', dados: new TextEncoder().encode(JSON.stringify(man))}); const z = zipar(arqs); vist.pacoteNome = 'referencia-' + slug(imv.nome) + '-' + tipo + '-' + hojeArq() + '.zip'; await DB.put('kv', {k: 'pacote:' + vist.id, v: z}); vist.medidas.pacote = z.size; vist.medidas.fotosRef = arqs.length - 1; await medir('Pacote de referência', z.size, imv.nome + ' · ' + (arqs.length - 1) + ' fotos'); }
+    await medir('Link da vistoria', vist.medidas.link, imv.nome + ' · ' + itensAtivos(imv).length + ' itens');
+    await DB.put('vistorias', vist); await backupAuto(); await ir('enviar', {id: imv.id, vid: vist.id});
+  },
+  async copiarLink(d){ const v = await DB.get('vistorias', d.id); const imv = await DB.get('imoveis', v.imovelId); await copiar(`Vistoria do ${imv.nome} (${TIPOS[v.tipo].toLowerCase()}). Abra este link no celular:\n${v.link}${v.medidas.pacote ? '\n\nVou mandar em seguida um arquivo .zip com as fotos de referência. Salve em Arquivos e importe no app.' : ''}`); },
+  async copiarSoLink(d){ const v = await DB.get('vistorias', d.id); await copiar(v.link); },
+  async baixarPacote(d){ const v = await DB.get('vistorias', d.id); const z = await DB.kv('pacote:' + v.id); if (!z) { toast('Pacote não encontrado.'); return; } baixar(z, v.pacoteNome); },
+  async cancelarEnvio(d){ if (!confirm('Cancelar esta vistoria? O link enviado deixa de valer aqui.')) return; await DB.del('vistorias', d.id); await DB.del('kv', 'pacote:' + d.id); await backupAuto(); await ir('carteira', {}); },
+
+  async copiarRecibo(d){ const v = await DB.get('vistorias', d.id); const imv = await DB.get('imoveis', v.imovelId); await copiar(`Recebi a vistoria do ${imv.nome}. Abra este recibo no celular para liberar o espaço:\n${baseURL()}#r=${v.id}.${v.codigo}`); },
+  async classif(d, el){ const v = await DB.get('vistorias', d.vid); v.classif = v.classif || {}; v.classif[d.item] = el.value; await DB.put('vistorias', v); await backupAuto(); },
+  async sugestao(d){
+    const v = await DB.get('vistorias', d.vid); const s = v.sugestoes.find(x => x.id === d.sid); s.decisao = d.v;
+    if (d.v === 'aceita') { const imv = await DB.get('imoveis', v.imovelId); const c = imv.comodos.find(x => x.id === s.comodoId) || imv.comodos[0]; const it = {id: uid(), nome: s.nome, qtd: 1, incluidoEm: agora(), motivo: 'sugestão do vistoriador'}; c.itens.push(it); await registrarMudanca(imv, 'incluido', c.nome, it.nome, 'Incluído: ' + it.nome + ' · sugestão do vistoriador'); await DB.put('imoveis', imv);
+      const vc = v.comodos.find(x => x.id === c.id); if (vc) vc.itens.push({id: it.id, nome: it.nome, qtd: 1, mudanca: {tipo: 'incluido', data: it.incluidoEm, motivo: it.motivo}}); v.resultados[it.id] = {e: s.e || 'Bom', q: 1, o: s.obs || '', f: s.f || []}; }
+    await DB.put('vistorias', v); await backupAuto(); await render();
+  },
+  async concluir(d){ const v = await DB.get('vistorias', d.vid); if (!confirm('Concluir a vistoria? Ela vira a referência da próxima.')) return; v.status = 'concluida'; v.concluidaEm = agora(); await DB.put('vistorias', v); await DB.del('kv', 'pacote:' + v.id); await backupAuto(); toast('Vistoria concluída.'); await render(); },
+  async laudo(d){ try { toast('Gerando o PDF…', 8000); await gerarLaudo(d.vid); } catch(e){ console.error(e); toast('Erro ao gerar o PDF: ' + e.message, 6000); } },
+
+  async escolherPasta(){ try { const dir = await window.showDirectoryPicker({mode: 'readwrite', id: 'vistoria-backup'}); await DB.kv('backupDir', dir); await DB.kv('fotosNoBackup', {}); const r = await fazerBackup(true); toast(r ? 'Backup feito. ' + r.novas + ' fotos gravadas.' : 'Sem permissão na pasta.'); } catch(e){ if (e.name !== 'AbortError') toast('Não foi possível usar a pasta: ' + e.message); } await render(); },
+  async reativarBackup(){ try { const r = await fazerBackup(true); toast(r ? 'Backup feito.' : 'Permissão negada.'); } catch(e){ toast('Erro no backup: ' + e.message); } await render(); },
+  async backupZip(){ toast('Montando o backup…'); await backupZip(); await render(); },
+  async restaurarPasta(){
+    if (!confirm('Restaurar substitui todos os dados deste aparelho. Continuar?')) return;
+    try { const dir = await window.showDirectoryPicker({mode: 'read'}); const fh = await dir.getFileHandle('vistoria-dados-ULTIMO.json'); const dados = JSON.parse(await (await fh.getFile()).text()); let fdir = null; try { fdir = await dir.getDirectoryHandle('fotos'); } catch(e){}
+      const faltam = await restaurar(dados, async id => { if (!fdir) return null; try { return await (await fdir.getFileHandle(id + '.jpg')).getFile(); } catch(e){ return null; } });
+      toast('Restaurado.' + (faltam ? ' ' + faltam + ' fotos não encontradas.' : ''), 5000); } catch(e){ if (e.name !== 'AbortError') toast('Erro ao restaurar: ' + e.message, 6000); }
+    await ir('inicio');
+  },
+  async copiarMedicoes(){ const med = (await DB.all('medicoes')).sort((a,b)=>a.quando.localeCompare(b.quando)); await copiar(med.map(m => `${dataHoraBR(m.quando)}\t${m.oque}\t${bytes(m.bytes)}\t${m.extra}`).join('\n')); },
+
+  /* campo */
+  async estado(d){ const t = await DB.get('tarefas', d.id); if (t.status !== 'aberta') { toast('Vistoria já devolvida.'); return; } const r = t.res[d.item] = t.res[d.item] || {}; r.e = d.v; await DB.put('tarefas', t); await render(); },
+  async iguais(d){ const t = await DB.get('tarefas', d.id); const c = t.p.comodos.find(x => x.id === d.c); let n = 0; for (const i of c.itens) { if (!i.ant || (t.res[i.id] && t.res[i.id].e)) continue; t.res[i.id] = Object.assign(t.res[i.id] || {}, {e: i.ant.e, q: i.ant.q}); n++; } await DB.put('tarefas', t); toast(n + ' itens marcados como iguais.'); await render(); },
+  async sugerir(d){
+    const nome = $('#sug-nome').value.trim(); if (!nome) { toast('Escreva o nome do item.'); return; }
+    const t = await DB.get('tarefas', d.id); const s = {id: uid(), comodoId: d.c, nome, obs: $('#sug-obs').value.trim(), f: []};
+    const arq = $('#sug-foto').files[0]; if (arq) { const red = await reduzir(arq, FOTO_MAX, FOTO_Q); s.f.push(await salvarFoto(red.blob, {w: red.w, h: red.h, origem: 'campo', tarefaId: t.id})); }
+    t.sug.push(s); await DB.put('tarefas', t); toast('Sugestão registrada.'); await render();
+  },
+  async reabrir(d){ if (!confirm('Reabrir para corrigir? Depois gere e envie o pacote de novo; o anterior deixa de valer.')) return; const t = await DB.get('tarefas', d.id); t.status = 'aberta'; await DB.put('tarefas', t); await render(); },
+  async apagarSug(d){ const t = await DB.get('tarefas', d.id); t.sug = t.sug.filter(s => s.id !== d.sid); await DB.put('tarefas', t); await render(); },
+  async gerarDevolucao(d){
+    const t = await DB.get('tarefas', d.id); toast('Montando o pacote…', 8000);
+    const arqs = []; const fotos = {};
+    const addFoto = async fid => { const f = await DB.get('fotos', fid); if (!f) return; const nome = 'fotos/' + fid + '.jpg'; arqs.push({nome, dados: new Uint8Array(await f.blob.arrayBuffer())}); fotos[fid] = {nome, w: f.w, h: f.h}; };
+    for (const r of Object.values(t.res)) for (const fid of r.f || []) await addFoto(fid);
+    for (const s of t.sug) for (const fid of s.f || []) await addFoto(fid);
+    const man = {tipo: 'devolucao', v: 1, vistoriaId: t.id, geradoEm: agora(), app: VERSAO_APP, resultados: t.res, sugestoes: t.sug, fotos, aparelho: navigator.userAgent.slice(0, 120)};
+    const manU8 = new TextEncoder().encode(JSON.stringify(man));
+    arqs.unshift({nome: 'manifesto.json', dados: manU8});
+    const z = zipar(arqs); const codigo = (await sha256hex(manU8)).slice(0, 10);
+    t.status = 'devolvida'; t.devolvidaEm = agora(); t.codigo = codigo; t.devolucaoBytes = z.size; await DB.put('tarefas', t);
+    await medir('Pacote de devolução (campo)', z.size, t.p.imovel.nome + ' · ' + Object.keys(fotos).length + ' fotos');
+    const nome = 'devolucao-' + slug(t.p.imovel.nome) + '-' + t.p.tipo + '-' + hojeArq() + '.zip';
+    const como = await compartilharArquivo(z, nome, 'Devolução da vistoria do ' + t.p.imovel.nome);
+    toast(como === 'download' ? 'Pacote baixado. Envie o arquivo ao escritório.' : como === 'cancel' ? 'Envio cancelado. O pacote pode ser gerado de novo.' : 'Pacote enviado.', 5000);
+    await ir('tarefa', {id: t.id});
+  }
+};
+
+/* ============ Entradas (mudanças em campos e arquivos) ============ */
+const C = {
+  async qtd(d, el){ const t = await DB.get('tarefas', d.id); if (t.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const r = t.res[d.item] = t.res[d.item] || {}; r.q = Math.max(0, parseInt(el.value, 10) || 0); await DB.put('tarefas', t); },
+  async obs(d, el){ const t = await DB.get('tarefas', d.id); if (t.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const r = t.res[d.item] = t.res[d.item] || {}; r.o = el.value.trim(); await DB.put('tarefas', t); },
+  async foto(d, el){
+    const arq = el.files[0]; if (!arq) return; toast('Salvando a foto…');
+    try { const t0 = await DB.get('tarefas', d.id); if (t0.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const red = await reduzir(arq, FOTO_MAX, FOTO_Q); const t = await DB.get('tarefas', d.id); const fid = await salvarFoto(red.blob, {w: red.w, h: red.h, origem: 'campo', tarefaId: t.id}); const r = t.res[d.item] = t.res[d.item] || {}; r.f = (r.f || []).concat(fid); await DB.put('tarefas', t); toast('Foto salva (' + bytes(red.blob.size) + ').'); }
+    catch(e){ toast('Não foi possível ler a foto.'); }
+    await render();
+  },
+  async classif(d, el){ await A.classif(d, el); },
+  async importarPacote(d, el){
+    const arq = el.files[0]; if (!arq) return;
+    try { const m = await deszipar(arq); const man = JSON.parse(new TextDecoder().decode(m.get('manifesto.json'))); const t = await DB.get('tarefas', d.id);
+      if (man.tipo !== 'referencia' || man.vistoriaId !== t.id) throw new Error('Este pacote é de outra vistoria.');
+      t.refFotos = {}; for (const [itemId, nome] of Object.entries(man.fotos)) { const u8 = m.get(nome); if (u8) t.refFotos[itemId] = await salvarFoto(new Blob([u8], {type: 'image/jpeg'}), {origem: 'ref', tarefaId: t.id}); }
+      t.pacoteOk = true; await DB.put('tarefas', t); await medir('Pacote de referência recebido (campo)', arq.size, Object.keys(t.refFotos).length + ' fotos'); toast('Fotos de referência importadas.'); }
+    catch(e){ toast(e.message || 'Pacote inválido.', 5000); }
+    await render();
+  },
+  async importarDevolucao(d, el){
+    const arq = el.files[0]; if (!arq) return;
+    try {
+      const m = await deszipar(arq); const manU8 = m.get('manifesto.json'); if (!manU8) throw new Error('Este arquivo não é uma devolução de vistoria.');
+      const man = JSON.parse(new TextDecoder().decode(manU8)); if (man.tipo !== 'devolucao') throw new Error('Este arquivo não é uma devolução de vistoria.');
+      const v = await DB.get('vistorias', man.vistoriaId); if (!v) throw new Error('A vistoria deste pacote não existe neste escritório.');
+      if (v.status === 'concluida') throw new Error('Esta vistoria já foi concluída.');
+      if (v.status === 'recebida' && !confirm('Esta devolução já foi recebida. Substituir pela nova?')) return;
+      let nf = 0;
+      for (const [fid, info] of Object.entries(man.fotos || {})) { const u8 = m.get(info.nome); if (!u8) throw new Error('Pacote incompleto: falta ' + info.nome + '.'); await DB.put('fotos', {id: fid, blob: new Blob([u8], {type: 'image/jpeg'}), w: info.w, h: info.h, origem: 'campo', vistoriaId: v.id, criadaEm: agora()}); nf++; }
+      v.resultados = man.resultados || {}; v.sugestoes = (man.sugestoes || []).map(s => Object.assign({}, s, {decisao: null}));
+      v.status = 'recebida'; v.recebidaEm = agora(); v.codigo = (await sha256hex(manU8)).slice(0, 10);
+      let total = 0, feitos = 0; for (const c of v.comodos) for (const i of c.itens) { total++; if (v.resultados[i.id] && v.resultados[i.id].e) feitos++; }
+      Object.assign(v.medidas, {devolucao: arq.size, fotosDevolucao: nf, itensTotal: total, itensConferidos: feitos});
+      await DB.put('vistorias', v); await medir('Pacote de devolução recebido', arq.size, nf + ' fotos · ' + feitos + '/' + total + ' itens');
+      await backupAuto(); await ir('receber', {vid: v.id});
+    } catch(e){ toast(e.message || 'Arquivo inválido.', 6000); }
+  },
+  async restaurarZip(d, el){
+    const arq = el.files[0]; if (!arq) return; if (!confirm('Restaurar substitui todos os dados deste aparelho. Continuar?')) return;
+    try { const m = await deszipar(arq); const dados = JSON.parse(new TextDecoder().decode(m.get('dados.json'))); const faltam = await restaurar(dados, async id => { const u = m.get('fotos/' + id + '.jpg'); return u ? new Blob([u], {type: 'image/jpeg'}) : null; }); toast('Restaurado.' + (faltam ? ' ' + faltam + ' fotos não encontradas.' : ''), 5000); }
+    catch(e){ toast('Erro ao restaurar: ' + e.message, 6000); }
+    await ir('inicio');
+  }
+};
+
+/* ============ Laudo em PDF ============ */
+function carregarJsPDF(){ return window.jspdf ? Promise.resolve() : new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'jspdf.umd.min.js'; s.onload = ok; s.onerror = () => erro(new Error('jsPDF indisponível')); document.head.appendChild(s); }); }
+async function fotoPDF(fid){ const f = await DB.get('fotos', fid); if (!f) return null; const red = await reduzir(f.blob, PDF_MAX, 0.75); const u = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(red.blob); }); return {u, w: red.w, h: red.h}; }
+async function gerarLaudo(vid){
+  await carregarJsPDF(); await recarregar();
+  const v = await DB.get('vistorias', vid); const imv = await DB.get('imoveis', v.imovelId); const {ref, linhas} = comparar(v, imv);
+  const doc = new window.jspdf.jsPDF({unit: 'mm', format: 'a4'});
+  const P = s => String(s).replace(/→/g, '->').replace(/[—–]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  const _t = doc.text.bind(doc), _s = doc.splitTextToSize.bind(doc); doc.text = (t, ...a) => _t(Array.isArray(t) ? t.map(P) : P(t), ...a); doc.splitTextToSize = (t, w, o) => _s(P(t), w, o); const W = 210, M = 16, L = W - 2*M; let y = M;
+  const ink = [31,42,55], mut = [91,100,112], acc = [31,95,122], warn = [154,74,11];
+  const cor = c => doc.setTextColor(c[0], c[1], c[2]);
+  const nova = () => { doc.addPage(); y = M; };
+  const precisa = h => { if (y + h > 297 - 18) nova(); };
+  const texto = (t, x, tam, estilo, c, larg) => { doc.setFont(estilo && estilo.serif ? 'times' : 'helvetica', estilo && estilo.b ? 'bold' : 'normal'); doc.setFontSize(tam); cor(c || ink); const ls = doc.splitTextToSize(String(t), larg || L); precisa(ls.length * tam * 0.42); doc.text(ls, x, y); y += ls.length * tam * 0.42; return ls.length; };
+  texto('Laudo de ' + TIPOS[v.tipo].toLowerCase(), M, 22, {serif: 1, b: 1}); y += 2;
+  texto(imv.nome + (imv.endereco ? ' · ' + imv.endereco : ''), M, 12, {}, mut); y += 4;
+  const meta = [['Proprietário(a)', imv.proprietario || '—'], ['Vistoriador(a)', v.vistoriador || '—'], ['Enviada em', dataHoraBR(v.enviadaEm)], ['Devolvida em', dataHoraBR(v.recebidaEm) || '—'], ['Comparação', ref ? TIPOS[ref.tipo] + ' de ' + dataBR(ref.criadaEm) : 'Primeiro registro, sem comparação'], ['Situação', v.status === 'concluida' ? 'Concluída em ' + dataBR(v.concluidaEm) : 'Em conferência']];
+  for (let k = 0; k < meta.length; k += 2) { precisa(12); for (let j = 0; j < 2 && k + j < meta.length; j++) { const x = M + j * L/2; doc.setFont('helvetica','normal'); doc.setFontSize(8); cor(mut); doc.text(meta[k+j][0].toUpperCase(), x, y); doc.setFontSize(11); cor(ink); doc.text(doc.splitTextToSize(meta[k+j][1], L/2 - 4)[0], x, y + 5); } y += 12; }
+  doc.setDrawColor(221,216,204); doc.line(M, y, W - M, y); y += 7;
+  const cont = {}; for (const l of linhas) cont[l.sit] = (cont[l.sit] || 0) + 1;
+  texto('Resumo', M, 15, {serif: 1, b: 1}); y += 1;
+  texto(Object.entries(cont).map(([k, n]) => n + ' ' + SITP[k]).join(' · '), M, 10, {}, mut); y += 5;
+  // diferenças
+  const difs = linhas.filter(l => ref && l.sit !== 'igual');
+  if (ref) { texto('O que mudou', M, 15, {serif: 1, b: 1}); y += 2; if (!difs.length) { texto('Nenhuma diferença em relação à vistoria anterior.', M, 10, {}, mut); y += 4; }
+    for (const l of difs) {
+      const fA = l.antes && l.antes.f && l.antes.f[0] ? await fotoPDF(l.antes.f[0]) : null; const fN = l.agora && l.agora.f && l.agora.f[0] ? await fotoPDF(l.agora.f[0]) : null;
+      const hF = (fA || fN) ? 34 : 0; precisa(Math.max(hF, 16) + 6); const y0 = y;
+      let x = M; for (const [f, rot] of [[fA, 'Antes'], [fN, 'Agora']]) { if (f) { const k = Math.min(44 / f.w, 32 / f.h); doc.addImage(f.u, 'JPEG', x, y0, f.w*k, f.h*k); doc.setFontSize(7); cor(mut); doc.text(rot, x, y0 + 34.5); } if (fA || fN) x += 48; }
+      const tx = (fA || fN) ? M + 98 : M; const lw = W - M - tx; y = y0 + 3;
+      doc.setFont('helvetica','bold'); doc.setFontSize(8); cor(relevante(l.sit) ? warn : mut); doc.text((SIT[l.sit] + ' · ' + l.c.nome).toUpperCase(), tx, y); y += 5;
+      const antesT = l.antes ? l.antes.e + (l.i.qtd > 1 ? ' (' + (l.antes.q ?? l.i.qtd) + ' un)' : '') : '—'; const agoraT = l.agora && l.agora.e ? l.agora.e + (l.i.qtd > 1 ? ' (' + (l.agora.q ?? l.i.qtd) + ' un)' : '') : 'não conferido';
+      doc.setFont('helvetica','bold'); doc.setFontSize(10.5); cor(ink); let ls = doc.splitTextToSize(l.i.nome + ': ' + (l.mud ? agoraT : antesT + ' → ' + agoraT), lw); doc.text(ls, tx, y); y += ls.length * 4.6;
+      doc.setFont('helvetica','normal'); doc.setFontSize(9); cor(mut);
+      const extra = [l.mud ? (l.mud.tipo === 'incluido' ? 'Incluído' : 'Substituído') + ' no inventário em ' + dataBR(l.mud.data) + (l.mud.motivo ? ' (' + l.mud.motivo + ')' : '') + '.' : '', relevante(l.sit) && l.sit !== 'nao_conferido' ? 'Classificação: ' + CATS[(v.classif || {})[l.i.id] ?? (l.sit === 'faltando' ? 'faltando' : '')] : '', l.agora && l.agora.o ? 'Obs.: ' + l.agora.o : ''].filter(Boolean);
+      for (const e of extra) { ls = doc.splitTextToSize(e, lw); doc.text(ls, tx, y); y += ls.length * 4; }
+      y = Math.max(y, y0 + hF) + 5; doc.setDrawColor(235,231,223); doc.line(M, y - 2, W - M, y - 2); y += 2;
+    } y += 4; }
+  // inventário completo
+  nova(); texto('Estado de cada item', M, 15, {serif: 1, b: 1}); y += 3;
+  for (const c of v.comodos) { precisa(14); texto(c.nome, M, 12, {b: 1}, acc); y += 1;
+    for (const i of c.itens) { const r = (v.resultados || {})[i.id]; precisa(6); doc.setFont('helvetica','normal'); doc.setFontSize(9.5); cor(ink); doc.text(doc.splitTextToSize(i.nome + (i.qtd > 1 ? ' (' + (r && r.q != null ? r.q : '?') + '/' + i.qtd + ' un)' : ''), 95)[0], M, y); doc.text(r && r.e ? r.e : 'não conferido', M + 100, y); if (r && r.o) { cor(mut); doc.text(doc.splitTextToSize(r.o, L - 128)[0], M + 128, y); } y += 5; }
+    y += 3; }
+  // fotos
+  const fotosTodas = []; for (const c of v.comodos) for (const i of c.itens) { const r = (v.resultados || {})[i.id]; for (const fid of (r && r.f) || []) fotosTodas.push({fid, rot: c.nome + ' · ' + i.nome}); }
+  for (const s of v.sugestoes.filter(s => s.decisao !== 'aceita')) for (const fid of s.f || []) fotosTodas.push({fid, rot: 'Sugestão: ' + s.nome});
+  if (fotosTodas.length) { nova(); texto('Fotos', M, 15, {serif: 1, b: 1}); y += 3; let col = 0;
+    for (const ft of fotosTodas) { const f = await fotoPDF(ft.fid); if (!f) continue; const cw = (L - 6) / 2, chMax = 62; if (col === 0) precisa(chMax + 10); const k = Math.min(cw / f.w, chMax / f.h); const x = M + col * (cw + 6); doc.addImage(f.u, 'JPEG', x, y, f.w*k, f.h*k); doc.setFont('helvetica','normal'); doc.setFontSize(8); cor(mut); doc.text(doc.splitTextToSize(ft.rot, cw)[0], x, y + chMax + 4); col++; if (col === 2) { col = 0; y += chMax + 9; } }
+    if (col) y += 71; }
+  // assinaturas
+  precisa(50); y += 8; texto('Assinaturas', M, 15, {serif: 1, b: 1}); y += 16;
+  doc.setDrawColor(31,42,55); for (const [j, rot] of [[0, 'Administradora'], [1, 'Proprietário(a)']]) { const x = M + j * (L/2 + 4); doc.line(x, y, x + L/2 - 8, y); doc.setFontSize(9); cor(mut); doc.text(rot, x, y + 5); }
+  const np = doc.getNumberOfPages(); for (let k = 1; k <= np; k++) { doc.setPage(k); doc.setFont('helvetica','normal'); doc.setFontSize(8); cor(mut); doc.text(imv.nome + ' · ' + TIPOS[v.tipo] + ' · gerado em ' + dataHoraBR(agora()) + ' · protótipo', M, 289); doc.text(k + '/' + np, W - M, 289, {align: 'right'}); }
+  const blob = doc.output('blob'); const nome = 'laudo-' + slug(imv.nome) + '-' + v.tipo + '-' + hojeArq() + '.pdf';
+  v.medidas.pdf = blob.size; await DB.put('vistorias', v); await medir('Laudo em PDF', blob.size, imv.nome + ' · ' + np + ' páginas · ' + fotosTodas.length + ' fotos');
+  baixar(blob, nome); toast('PDF gerado: ' + bytes(blob.size) + ', ' + np + ' páginas.', 5000); await render();
+}
+
+/* ============ Links recebidos (#v= e #r=) ============ */
+async function tratarHash(){
+  const h = location.hash.slice(1); if (!h) return false;
+  history.replaceState(null, '', location.pathname);
+  if (h.startsWith('v=')) {
+    try { const p = await decodificar(h.slice(2)); if (p.t !== 'tarefa') throw new Error();
+      let t = await DB.get('tarefas', p.id);
+      if (!t) { t = {id: p.id, p, res: {}, sug: [], status: 'aberta', refFotos: {}, pacoteOk: false, abertaEm: agora()}; await DB.put('tarefas', t); await medir('Link recebido (campo)', h.length, p.imovel.nome); }
+      if (!S.papel) { S.papel = 'campo'; await DB.kv('papel', 'campo'); }
+      await ir('tarefa', {id: p.id}); return true; }
+    catch(e){ toast('Link de vistoria inválido ou incompleto.', 6000); return false; }
+  }
+  if (h.startsWith('r=')) {
+    const [id, cod] = h.slice(2).split('.'); const t = await DB.get('tarefas', id);
+    if (!t) { toast('Recibo recebido. Esta vistoria não está neste aparelho.', 6000); return false; }
+    if (t.codigo !== cod) { alert('O recibo não confere com o último pacote gerado neste aparelho. Gere o pacote de novo e envie ao escritório.'); await ir('tarefa', {id}); return true; }
+    if (confirm('O escritório recebeu a vistoria do ' + t.p.imovel.nome + '. Apagar a vistoria e as fotos deste aparelho?')) {
+      const fotos = []; for (const r of Object.values(t.res)) fotos.push(...(r.f || [])); for (const s of t.sug) fotos.push(...(s.f || [])); fotos.push(...Object.values(t.refFotos || {}));
+      for (const f of fotos) { const reg = await DB.get('fotos', f); if (reg && reg.tarefaId === id) await DB.del('fotos', f); } await DB.del('tarefas', id); toast('Vistoria apagada deste aparelho.', 4000);
+    }
+    if (!S.papel) { S.papel = 'campo'; await DB.kv('papel', 'campo'); }
+    await ir('campo'); return true;
+  }
+  return false;
+}
+
+/* ============ Início ============ */
+// Uma ação de cada vez: evita que um toque rápido grave por cima de outro.
+let fila = Promise.resolve();
+function enfileirar(fn, d, el, e){ fila = fila.then(() => fn(d, el, e)).catch(err => { console.error(err); toast('Erro: ' + err.message, 6000); }); return fila; }
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; const fn = A[el.dataset.a]; if (!fn) return; e.preventDefault(); enfileirar(fn, Object.assign({}, el.dataset), el, e); });
+document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (!el) return; const fn = C[el.dataset.c]; if (!fn) return; enfileirar(fn, Object.assign({}, el.dataset), el, e); });
+window.addEventListener('hashchange', () => tratarHash());
+(async () => {
+  try { await DB.abrir(); } catch(e){ $('#app').innerHTML = '<div class="estreito"><h1>Não foi possível abrir o banco de dados</h1><p>Se estiver em navegação privada, abra numa janela normal.</p></div>'; return; }
+  S.papel = (await DB.kv('papel')) || null;
+  if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch(e){} }
+  if (!(await tratarHash())) await ir('inicio');
+  if (S.papel === 'escritorio') { const dias = await diasSemBackup(); const nImv = (await DB.all('imoveis')).length; if (nImv && (dias == null || dias >= 3)) toast(dias == null ? 'Nenhum backup feito ainda. Vá em Ajustes.' : dias + ' dias sem backup. Vá em Ajustes.', 6000); }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

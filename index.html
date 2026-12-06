@@ -103,7 +103,7 @@ p{margin:0}
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p1-03';
+const VERSAO_APP = 'p1-04';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -243,6 +243,29 @@ async function reduzir(blob, max, q){
   const out = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', q));
   return {blob: out, w: cw, h: ch};
 }
+// Data e hora em que a foto foi tirada: câmera do app = agora; galeria = EXIF da foto, ou data do arquivo.
+async function lerDataExif(file){
+  try {
+    const b = new DataView(await file.slice(0, 256 * 1024).arrayBuffer()); if (b.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o < b.byteLength - 10) {
+      const m = b.getUint16(o), len = b.getUint16(o + 2);
+      if (m === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) {
+        const t = o + 10, le = b.getUint16(t) === 0x4949; const g16 = q => b.getUint16(q, le), g32 = q => b.getUint32(q, le);
+        const str = e => { const n = g32(e + 4), off = t + g32(e + 8); let x = ''; for (let k = 0; k < n - 1; k++) x += String.fromCharCode(b.getUint8(off + k)); return x; };
+        const ifd = (pos, cb) => { const n = g16(pos); for (let k = 0; k < n; k++) cb(g16(pos + 2 + k*12), pos + 2 + k*12); };
+        let exifPtr = null, dt = null;
+        ifd(t + g32(t + 4), (tag, e) => { if (tag === 0x8769) exifPtr = t + g32(e + 8); if (tag === 0x0132) dt = str(e); });
+        if (exifPtr) ifd(exifPtr, (tag, e) => { if (tag === 0x9003) dt = str(e); });
+        const mm = dt && dt.match(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);
+        return mm ? new Date(+mm[1], mm[2] - 1, +mm[3], +mm[4], +mm[5], +mm[6]).toISOString() : null;
+      }
+      if ((m & 0xFF00) !== 0xFF00) break; o += 2 + len;
+    }
+  } catch(e){}
+  return null;
+}
+async function dataDoArquivo(arq){ const ex = await lerDataExif(arq); if (ex) return {tiradaEm: ex, fonteData: 'exif'}; return {tiradaEm: arq.lastModified ? new Date(arq.lastModified).toISOString() : agora(), fonteData: 'arquivo'}; }
 const urlFoto = new Map();
 async function hidratarFotos(){
   for (const im of document.querySelectorAll('img[data-foto]')) {
@@ -308,8 +331,8 @@ const temPasta = () => !!window.showDirectoryPicker;
 async function permissaoPasta(dir, pedir){ if (!dir) return false; const o = {mode:'readwrite'}; if (await dir.queryPermission(o) === 'granted') return true; if (pedir && await dir.requestPermission(o) === 'granted') return true; return false; }
 async function dadosParaBackup(){
   return { formato: 'vistoria-backup', versao: 1, app: VERSAO_APP, geradoEm: agora(),
-    imoveis: await DB.all('imoveis'), vistorias: await DB.all('vistorias'), medicoes: await DB.all('medicoes'),
-    fotos: (await DB.all('fotos')).map(f => ({id: f.id, w: f.w, h: f.h, origem: f.origem, vistoriaId: f.vistoriaId, criadaEm: f.criadaEm})) };
+    empresa: (await DB.kv('empresa')) || null, imoveis: await DB.all('imoveis'), vistorias: await DB.all('vistorias'), medicoes: await DB.all('medicoes'),
+    fotos: (await DB.all('fotos')).map(f => ({id: f.id, w: f.w, h: f.h, origem: f.origem, vistoriaId: f.vistoriaId, criadaEm: f.criadaEm, tiradaEm: f.tiradaEm, fonteData: f.fonteData})) };
 }
 async function fazerBackup(pedir){
   const dir = await DB.kv('backupDir');
@@ -339,6 +362,7 @@ async function backupZip(){
 async function restaurar(dados, pegarFoto){
   if (!dados || dados.formato !== 'vistoria-backup') throw new Error('Arquivo de backup não reconhecido.');
   for (const s of ['imoveis','vistorias','fotos','medicoes']) await DB.clear(s);
+  if (dados.empresa) await DB.kv('empresa', dados.empresa);
   for (const x of dados.imoveis) await DB.put('imoveis', x);
   for (const x of dados.vistorias) await DB.put('vistorias', x);
   for (const x of dados.medicoes || []) await DB.put('medicoes', x);
@@ -474,13 +498,18 @@ const VIEWS = {
   },
 
   async ajustes(){
-    const papel = S.papel; const dir = await DB.kv('backupDir'); const ult = await DB.kv('ultimoBackup');
+    const papel = S.papel; const dir = await DB.kv('backupDir'); const ult = await DB.kv('ultimoBackup'); const emp = (await DB.kv('empresa')) || {};
     const med = (await DB.all('medicoes')).sort((a,b)=>b.quando.localeCompare(a.quando));
     const ok = dir && await permissaoPasta(dir, false);
     return `${await topo()}<div class="wrap" style="max-width:860px"><div class="pilha">${voltar('inicio')}
       <h1>Ajustes</h1>
       <div class="card pilha"><h3>Papel deste aparelho</h3><p>Atual: <b>${papel === 'escritorio' ? 'Escritório' : 'Campo'}</b></p><div><button class="btn btn-o" data-a="trocarPapel">Trocar papel</button></div></div>
-      ${papel === 'escritorio' ? `<div class="card pilha"><h3>Backup</h3>
+      ${papel === 'escritorio' ? `<div class="card pilha"><h3>Empresa (cabeçalho do laudo)</h3><p class="small mut">Aparece no topo de todas as páginas do laudo.</p>
+        <div class="grade2"><label class="campo">Nome da empresa<input id="emp-nome" value="${esc(emp.nome || '')}" placeholder="Ex.: Brito Administração de Imóveis"></label><label class="campo">Contato (telefone, e-mail, CRECI)<input id="emp-contato" value="${esc(emp.contato || '')}"></label></div>
+        <div class="linha">${emp.logo ? `<img src="${emp.logo}" alt="Logotipo" style="max-height:56px;max-width:200px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px">` : '<span class="small mut">Sem logotipo.</span>'}<label class="btn btn-o">${emp.logo ? 'Trocar logotipo' : 'Escolher logotipo'}<input type="file" accept="image/png,image/jpeg" class="hide" data-c="logo"></label>${emp.logo ? '<button class="btn btn-l" data-a="tirarLogo">Remover logotipo</button>' : ''}</div>
+        <p class="small mut">Use PNG com fundo transparente ou JPG. De preferência horizontal.</p>
+        <div><button class="btn" data-a="salvarEmpresa">Salvar dados da empresa</button></div></div>
+      <div class="card pilha"><h3>Backup</h3>
         ${temPasta() ? `<p class="small mut">O app grava sozinho numa pasta do computador. Escolha uma pasta sincronizada (Google Drive ou OneDrive) para ter cópia fora do computador. Fotos são gravadas uma vez; os dados vão num arquivo por dia.</p>
           <p>Pasta: <b>${dir ? esc(dir.name) : 'nenhuma'}</b>${dir && !ok ? ' <span class="warn">(pausada: clique em Reativar)</span>' : ''} · Último backup: <b>${ult ? dataHoraBR(ult) : 'nunca'}</b></p>
           <div class="linha"><button class="btn" data-a="escolherPasta">${dir ? 'Trocar pasta' : 'Escolher pasta'}</button>${dir ? `<button class="btn btn-o" data-a="reativarBackup">${ok ? 'Fazer backup agora' : 'Reativar'}</button>` : ''}</div>`
@@ -602,11 +631,11 @@ async function capturarCamera(){
   $('#cam-disparo').disabled = true;
   const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext('2d').drawImage(v, 0, 0);
   const bruto = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.9));
-  return reduzir(bruto, FOTO_MAX, FOTO_Q);
+  const red = await reduzir(bruto, FOTO_MAX, FOTO_Q); red.tiradaEm = agora(); return red;
 }
 async function guardarFotoItem(tid, item, red){
   const t = await DB.get('tarefas', tid); if (t.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); return; }
-  const fid = await salvarFoto(red.blob, {w: red.w, h: red.h, origem: 'campo', tarefaId: t.id});
+  const fid = await salvarFoto(red.blob, {w: red.w, h: red.h, origem: 'campo', tarefaId: t.id, tiradaEm: red.tiradaEm || agora(), fonteData: 'camera'});
   const r = t.res[item] = t.res[item] || {}; r.f = (r.f || []).concat(fid); await DB.put('tarefas', t);
   toast('Foto salva (' + bytes(red.blob.size) + ').');
 }
@@ -693,6 +722,8 @@ const A = {
       toast('Restaurado.' + (faltam ? ' ' + faltam + ' fotos não encontradas.' : ''), 5000); } catch(e){ if (e.name !== 'AbortError') toast('Erro ao restaurar: ' + e.message, 6000); }
     await ir('inicio');
   },
+  async salvarEmpresa(){ const emp = (await DB.kv('empresa')) || {}; emp.nome = $('#emp-nome').value.trim(); emp.contato = $('#emp-contato').value.trim(); await DB.kv('empresa', emp); await backupAuto(); toast('Dados da empresa salvos.'); await render(); },
+  async tirarLogo(){ const emp = (await DB.kv('empresa')) || {}; delete emp.logo; await DB.kv('empresa', emp); await backupAuto(); await render(); },
   async copiarMedicoes(){ const med = (await DB.all('medicoes')).sort((a,b)=>a.quando.localeCompare(b.quando)); await copiar(med.map(m => `${dataHoraBR(m.quando)}\t${m.oque}\t${bytes(m.bytes)}\t${m.extra}`).join('\n')); },
 
   /* campo */
@@ -701,7 +732,7 @@ const A = {
   async sugerir(d){
     const nome = $('#sug-nome').value.trim(); if (!nome) { toast('Escreva o nome do item.'); return; }
     const t = await DB.get('tarefas', d.id); const s = {id: uid(), comodoId: d.c, nome, obs: $('#sug-obs').value.trim(), f: []};
-    const arq = $('#sug-foto').files[0]; const red = fotoSugPendente || (arq ? await reduzir(arq, FOTO_MAX, FOTO_Q) : null); if (red) s.f.push(await salvarFoto(red.blob, {w: red.w, h: red.h, origem: 'campo', tarefaId: t.id})); fotoSugPendente = null;
+    const arq = $('#sug-foto').files[0]; let quando = null, red = fotoSugPendente; if (red) quando = {tiradaEm: red.tiradaEm || agora(), fonteData: 'camera'}; else if (arq) { quando = await dataDoArquivo(arq); red = await reduzir(arq, FOTO_MAX, FOTO_Q); } if (red) s.f.push(await salvarFoto(red.blob, Object.assign({w: red.w, h: red.h, origem: 'campo', tarefaId: t.id}, quando))); fotoSugPendente = null;
     t.sug.push(s); await DB.put('tarefas', t); toast('Sugestão registrada.'); await render();
   },
   async camItem(d){ await abrirCamera({tipo: 'item', id: d.id, item: d.item}, d.n); },
@@ -717,7 +748,7 @@ const A = {
   async gerarDevolucao(d){
     const t = await DB.get('tarefas', d.id); toast('Montando o pacote…', 8000);
     const arqs = []; const fotos = {};
-    const addFoto = async fid => { const f = await DB.get('fotos', fid); if (!f) return; const nome = 'fotos/' + fid + '.jpg'; arqs.push({nome, dados: new Uint8Array(await f.blob.arrayBuffer())}); fotos[fid] = {nome, w: f.w, h: f.h}; };
+    const addFoto = async fid => { const f = await DB.get('fotos', fid); if (!f) return; const nome = 'fotos/' + fid + '.jpg'; arqs.push({nome, dados: new Uint8Array(await f.blob.arrayBuffer())}); fotos[fid] = {nome, w: f.w, h: f.h, em: f.tiradaEm || f.criadaEm, fd: f.fonteData || ''}; };
     for (const r of Object.values(t.res)) for (const fid of r.f || []) await addFoto(fid);
     for (const s of t.sug) for (const fid of s.f || []) await addFoto(fid);
     const man = {tipo: 'devolucao', v: 1, vistoriaId: t.id, geradoEm: agora(), app: VERSAO_APP, resultados: t.res, sugestoes: t.sug, fotos, aparelho: navigator.userAgent.slice(0, 120)};
@@ -739,7 +770,7 @@ const C = {
   async obs(d, el){ const t = await DB.get('tarefas', d.id); if (t.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const r = t.res[d.item] = t.res[d.item] || {}; r.o = el.value.trim(); await DB.put('tarefas', t); },
   async foto(d, el){
     try { localStorage.removeItem('vv-foto-pendente'); } catch(e){} const arq = el.files[0]; if (!arq) return; toast('Salvando a foto…');
-    try { const t0 = await DB.get('tarefas', d.id); if (t0.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const red = await reduzir(arq, FOTO_MAX, FOTO_Q); const t = await DB.get('tarefas', d.id); const fid = await salvarFoto(red.blob, {w: red.w, h: red.h, origem: 'campo', tarefaId: t.id}); const r = t.res[d.item] = t.res[d.item] || {}; r.f = (r.f || []).concat(fid); await DB.put('tarefas', t); toast('Foto salva (' + bytes(red.blob.size) + ').'); }
+    try { const t0 = await DB.get('tarefas', d.id); if (t0.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const quando = await dataDoArquivo(arq); const red = await reduzir(arq, FOTO_MAX, FOTO_Q); const t = await DB.get('tarefas', d.id); const fid = await salvarFoto(red.blob, Object.assign({w: red.w, h: red.h, origem: 'campo', tarefaId: t.id}, quando)); const r = t.res[d.item] = t.res[d.item] || {}; r.f = (r.f || []).concat(fid); await DB.put('tarefas', t); toast('Foto salva (' + bytes(red.blob.size) + ').'); }
     catch(e){ toast('Não foi possível ler a foto.'); }
     await render();
   },
@@ -762,7 +793,7 @@ const C = {
       if (v.status === 'concluida') throw new Error('Esta vistoria já foi concluída.');
       if (v.status === 'recebida' && !confirm('Esta devolução já foi recebida. Substituir pela nova?')) return;
       let nf = 0;
-      for (const [fid, info] of Object.entries(man.fotos || {})) { const u8 = m.get(info.nome); if (!u8) throw new Error('Pacote incompleto: falta ' + info.nome + '.'); await DB.put('fotos', {id: fid, blob: new Blob([u8], {type: 'image/jpeg'}), w: info.w, h: info.h, origem: 'campo', vistoriaId: v.id, criadaEm: agora()}); nf++; }
+      for (const [fid, info] of Object.entries(man.fotos || {})) { const u8 = m.get(info.nome); if (!u8) throw new Error('Pacote incompleto: falta ' + info.nome + '.'); await DB.put('fotos', {id: fid, blob: new Blob([u8], {type: 'image/jpeg'}), w: info.w, h: info.h, origem: 'campo', vistoriaId: v.id, criadaEm: agora(), tiradaEm: info.em || null, fonteData: info.fd || ''}); nf++; }
       v.resultados = man.resultados || {}; v.sugestoes = (man.sugestoes || []).map(s => Object.assign({}, s, {decisao: null}));
       v.status = 'recebida'; v.recebidaEm = agora(); v.codigo = (await sha256hex(manU8)).slice(0, 10);
       let total = 0, feitos = 0; for (const c of v.comodos) for (const i of c.itens) { total++; if (v.resultados[i.id] && v.resultados[i.id].e) feitos++; }
@@ -770,6 +801,13 @@ const C = {
       await DB.put('vistorias', v); await medir('Pacote de devolução recebido', arq.size, nf + ' fotos · ' + feitos + '/' + total + ' itens');
       await backupAuto(); await ir('receber', {vid: v.id});
     } catch(e){ toast(e.message || 'Arquivo inválido.', 6000); }
+  },
+  async logo(d, el){
+    const arq = el.files[0]; if (!arq) return;
+    try { const im = await carregarImagem(arq); const k = Math.min(1, 600 / Math.max(im.naturalWidth, im.naturalHeight)); const cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      const emp = (await DB.kv('empresa')) || {}; emp.nome = ($('#emp-nome') || {}).value?.trim() ?? emp.nome; emp.contato = ($('#emp-contato') || {}).value?.trim() ?? emp.contato; emp.logo = cv.toDataURL('image/png'); emp.logoW = cv.width; emp.logoH = cv.height; await DB.kv('empresa', emp); await backupAuto(); toast('Logotipo salvo.'); }
+    catch(e){ toast('Não foi possível ler a imagem.'); }
+    await render();
   },
   async restaurarZip(d, el){
     const arq = el.files[0]; if (!arq) return; if (!confirm('Restaurar substitui todos os dados deste aparelho. Continuar?')) return;
@@ -781,18 +819,27 @@ const C = {
 
 /* ============ Laudo em PDF ============ */
 function carregarJsPDF(){ return window.jspdf ? Promise.resolve() : new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'jspdf.umd.min.js'; s.onload = ok; s.onerror = () => erro(new Error('jsPDF indisponível')); document.head.appendChild(s); }); }
-async function fotoPDF(fid){ const f = await DB.get('fotos', fid); if (!f) return null; const red = await reduzir(f.blob, PDF_MAX, 0.75); const u = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(red.blob); }); return {u, w: red.w, h: red.h}; }
+async function fotoPDF(fid){ const f = await DB.get('fotos', fid); if (!f) return null; const red = await reduzir(f.blob, PDF_MAX, 0.75); const u = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(red.blob); }); return {u, w: red.w, h: red.h, quando: f.tiradaEm || null, fonte: f.fonteData || ''}; }
 async function gerarLaudo(vid){
   await carregarJsPDF(); await recarregar();
   const v = await DB.get('vistorias', vid); const imv = await DB.get('imoveis', v.imovelId); const {ref, linhas} = comparar(v, imv);
   const doc = new window.jspdf.jsPDF({unit: 'mm', format: 'a4'});
   const P = s => String(s).replace(/→/g, '->').replace(/[—–]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
-  const _t = doc.text.bind(doc), _s = doc.splitTextToSize.bind(doc); doc.text = (t, ...a) => _t(Array.isArray(t) ? t.map(P) : P(t), ...a); doc.splitTextToSize = (t, w, o) => _s(P(t), w, o); const W = 210, M = 16, L = W - 2*M; let y = M;
+  const _t = doc.text.bind(doc), _s = doc.splitTextToSize.bind(doc); doc.text = (t, ...a) => _t(Array.isArray(t) ? t.map(P) : P(t), ...a); doc.splitTextToSize = (t, w, o) => _s(P(t), w, o); const W = 210, M = 16, L = W - 2*M; const TOPO = 28; let y = TOPO;
   const ink = [31,42,55], mut = [91,100,112], acc = [31,95,122], warn = [154,74,11];
   const cor = c => doc.setTextColor(c[0], c[1], c[2]);
-  const nova = () => { doc.addPage(); y = M; };
+  const nova = () => { doc.addPage(); y = TOPO; };
   const precisa = h => { if (y + h > 297 - 18) nova(); };
   const texto = (t, x, tam, estilo, c, larg) => { doc.setFont(estilo && estilo.serif ? 'times' : 'helvetica', estilo && estilo.b ? 'bold' : 'normal'); doc.setFontSize(tam); cor(c || ink); const ls = doc.splitTextToSize(String(t), larg || L); precisa(ls.length * tam * 0.42); doc.text(ls, x, y); y += ls.length * tam * 0.42; return ls.length; };
+  // Foto dentro de uma caixa, com carimbo de data e hora no canto de baixo
+  const desenharFoto = (f, x, y0, bw, bh) => {
+    doc.setFillColor(236, 232, 223); doc.rect(x, y0, bw, bh, 'F');
+    const k = Math.min(bw / f.w, bh / f.h); const w = f.w * k, h = f.h * k; const ox = x + (bw - w) / 2, oy = y0 + (bh - h) / 2;
+    doc.addImage(f.u, 'JPEG', ox, oy, w, h);
+    const t = f.quando ? dataHoraBR(f.quando) + (f.fonte === 'arquivo' ? ' (arquivo)' : '') : 'data não registrada';
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); const tw = doc.getTextWidth(P(t)) + 2.4;
+    doc.setFillColor(20, 24, 30); doc.rect(ox + w - tw, oy + h - 3.8, tw, 3.8, 'F'); doc.setTextColor(255, 255, 255); doc.text(t, ox + w - tw + 1.2, oy + h - 1.1);
+  };
   texto('Laudo de ' + TIPOS[v.tipo].toLowerCase(), M, 22, {serif: 1, b: 1}); y += 2;
   texto(imv.nome + (imv.endereco ? ' · ' + imv.endereco : ''), M, 12, {}, mut); y += 4;
   const meta = [['Proprietário(a)', imv.proprietario || '—'], ['Vistoriador(a)', v.vistoriador || '—'], ['Enviada em', dataHoraBR(v.enviadaEm)], ['Devolvida em', dataHoraBR(v.recebidaEm) || '—'], ['Comparação', ref ? TIPOS[ref.tipo] + ' de ' + dataBR(ref.criadaEm) : 'Primeiro registro, sem comparação'], ['Situação', v.status === 'concluida' ? 'Concluída em ' + dataBR(v.concluidaEm) : 'Em conferência']];
@@ -807,7 +854,7 @@ async function gerarLaudo(vid){
     for (const l of difs) {
       const fA = l.antes && l.antes.f && l.antes.f[0] ? await fotoPDF(l.antes.f[0]) : null; const fN = l.agora && l.agora.f && l.agora.f[0] ? await fotoPDF(l.agora.f[0]) : null;
       const hF = (fA || fN) ? 34 : 0; precisa(Math.max(hF, 16) + 6); const y0 = y;
-      let x = M; for (const [f, rot] of [[fA, 'Antes'], [fN, 'Agora']]) { if (f) { const k = Math.min(44 / f.w, 32 / f.h); doc.addImage(f.u, 'JPEG', x, y0, f.w*k, f.h*k); doc.setFontSize(7); cor(mut); doc.text(rot, x, y0 + 34.5); } if (fA || fN) x += 48; }
+      let x = M; for (const [f, rot] of [[fA, 'Antes'], [fN, 'Agora']]) { if (f) { desenharFoto(f, x, y0, 44, 32); doc.setFont('helvetica','normal'); doc.setFontSize(7); cor(mut); doc.text(rot, x, y0 + 35); } if (fA || fN) x += 48; }
       const tx = (fA || fN) ? M + 98 : M; const lw = W - M - tx; y = y0 + 3;
       doc.setFont('helvetica','bold'); doc.setFontSize(8); cor(relevante(l.sit) ? warn : mut); doc.text((SIT[l.sit] + ' · ' + l.c.nome).toUpperCase(), tx, y); y += 5;
       const antesT = l.antes ? l.antes.e + (l.i.qtd > 1 ? ' (' + (l.antes.q ?? l.i.qtd) + ' un)' : '') : '—'; const agoraT = l.agora && l.agora.e ? l.agora.e + (l.i.qtd > 1 ? ' (' + (l.agora.q ?? l.i.qtd) + ' un)' : '') : 'não conferido';
@@ -817,21 +864,44 @@ async function gerarLaudo(vid){
       for (const e of extra) { ls = doc.splitTextToSize(e, lw); doc.text(ls, tx, y); y += ls.length * 4; }
       y = Math.max(y, y0 + hF) + 5; doc.setDrawColor(235,231,223); doc.line(M, y - 2, W - M, y - 2); y += 2;
     } y += 4; }
-  // inventário completo
-  nova(); texto('Estado de cada item', M, 15, {serif: 1, b: 1}); y += 3;
-  for (const c of v.comodos) { precisa(14); texto(c.nome, M, 12, {b: 1}, acc); y += 1;
-    for (const i of c.itens) { const r = (v.resultados || {})[i.id]; precisa(6); doc.setFont('helvetica','normal'); doc.setFontSize(9.5); cor(ink); doc.text(doc.splitTextToSize(i.nome + (i.qtd > 1 ? ' (' + (r && r.q != null ? r.q : '?') + '/' + i.qtd + ' un)' : ''), 95)[0], M, y); doc.text(r && r.e ? r.e : 'não conferido', M + 100, y); if (r && r.o) { cor(mut); doc.text(doc.splitTextToSize(r.o, L - 128)[0], M + 128, y); } y += 5; }
-    y += 3; }
-  // fotos
-  const fotosTodas = []; for (const c of v.comodos) for (const i of c.itens) { const r = (v.resultados || {})[i.id]; for (const fid of (r && r.f) || []) fotosTodas.push({fid, rot: c.nome + ' · ' + i.nome}); }
-  for (const s of v.sugestoes.filter(s => s.decisao !== 'aceita')) for (const fid of s.f || []) fotosTodas.push({fid, rot: 'Sugestão: ' + s.nome});
-  if (fotosTodas.length) { nova(); texto('Fotos', M, 15, {serif: 1, b: 1}); y += 3; let col = 0;
-    for (const ft of fotosTodas) { const f = await fotoPDF(ft.fid); if (!f) continue; const cw = (L - 6) / 2, chMax = 62; if (col === 0) precisa(chMax + 10); const k = Math.min(cw / f.w, chMax / f.h); const x = M + col * (cw + 6); doc.addImage(f.u, 'JPEG', x, y, f.w*k, f.h*k); doc.setFont('helvetica','normal'); doc.setFontSize(8); cor(mut); doc.text(doc.splitTextToSize(ft.rot, cw)[0], x, y + chMax + 4); col++; if (col === 2) { col = 0; y += chMax + 9; } }
-    if (col) y += 71; }
+  // ambientes: fotos primeiro, depois os itens
+  nova(); texto('Ambientes', M, 15, {serif: 1, b: 1}); y += 4;
+  const nFotosTot = {n: 0};
+  for (const c of v.comodos) {
+    const fotos = [];
+    for (const i of c.itens) { const r = (v.resultados || {})[i.id]; for (const fid of (r && r.f) || []) fotos.push({fid, rot: i.nome}); }
+    for (const s of v.sugestoes.filter(s => s.comodoId === c.id && s.decisao !== 'aceita')) for (const fid of s.f || []) fotos.push({fid, rot: 'Sugestão: ' + s.nome});
+    nFotosTot.n += fotos.length;
+    precisa(fotos.length ? 62 : 22);
+    doc.setDrawColor(221,216,204); doc.line(M, y, W - M, y); y += 6;
+    texto(c.nome, M, 14, {serif: 1, b: 1}, acc); y += 0.5;
+    texto(c.itens.length + ' ite' + (c.itens.length === 1 ? 'm' : 'ns') + ' · ' + fotos.length + ' foto' + (fotos.length === 1 ? '' : 's'), M, 8.5, {}, mut); y += 3;
+    const gap = 4, cw = (L - 2*gap) / 3, ch = cw * 0.75; let col = 0;
+    for (const ft of fotos) {
+      const f = await fotoPDF(ft.fid); if (!f) continue;
+      if (col === 0) precisa(ch + 8);
+      const x = M + col * (cw + gap); desenharFoto(f, x, y, cw, ch);
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.5); cor(ink); doc.text(doc.splitTextToSize(ft.rot, cw)[0], x, y + ch + 3.6);
+      col++; if (col === 3) { col = 0; y += ch + 7; }
+    }
+    if (col) y += ch + 7;
+    if (fotos.length) y += 3;
+    precisa(10); doc.setFont('helvetica','bold'); doc.setFontSize(7.5); cor(mut); doc.text('ITEM', M, y); doc.text('ESTADO', M + 100, y); doc.text('OBSERVAÇÃO', M + 128, y); y += 4.5;
+    for (const i of c.itens) { const r = (v.resultados || {})[i.id]; precisa(6); doc.setFont('helvetica','normal'); doc.setFontSize(9.5); cor(ink); doc.text(doc.splitTextToSize(i.nome + (i.qtd > 1 ? ' (' + (r && r.q != null ? r.q : r && r.e ? i.qtd : '?') + '/' + i.qtd + ' un)' : ''), 95)[0], M, y); doc.text(r && r.e ? r.e : 'não conferido', M + 100, y); if (r && r.o) { cor(mut); doc.text(doc.splitTextToSize(r.o, L - 128)[0], M + 128, y); } y += 5; }
+    y += 5;
+  }
+  const fotosTodas = {length: nFotosTot.n};
   // assinaturas
   precisa(50); y += 8; texto('Assinaturas', M, 15, {serif: 1, b: 1}); y += 16;
   doc.setDrawColor(31,42,55); for (const [j, rot] of [[0, 'Administradora'], [1, 'Proprietário(a)']]) { const x = M + j * (L/2 + 4); doc.line(x, y, x + L/2 - 8, y); doc.setFontSize(9); cor(mut); doc.text(rot, x, y + 5); }
-  const np = doc.getNumberOfPages(); for (let k = 1; k <= np; k++) { doc.setPage(k); doc.setFont('helvetica','normal'); doc.setFontSize(8); cor(mut); doc.text(imv.nome + ' · ' + TIPOS[v.tipo] + ' · gerado em ' + dataHoraBR(agora()) + ' · protótipo', M, 289); doc.text(k + '/' + np, W - M, 289, {align: 'right'}); }
+  const emp = (await DB.kv('empresa')) || {};
+  const np = doc.getNumberOfPages(); for (let k = 1; k <= np; k++) { doc.setPage(k);
+    // cabeçalho: logotipo à esquerda, empresa à direita
+    if (emp.logo) { const kk = Math.min(48 / emp.logoW, 13 / emp.logoH); doc.addImage(emp.logo, 'PNG', M, 8, emp.logoW * kk, emp.logoH * kk); }
+    else if (!emp.nome) { doc.setDrawColor(200, 194, 181); doc.setLineDashPattern([1, 1], 0); doc.rect(M, 8, 40, 13); doc.setLineDashPattern([], 0); doc.setFont('helvetica','normal'); doc.setFontSize(7); cor(mut); doc.text('logotipo da empresa', M + 20, 15.5, {align: 'center'}); }
+    if (emp.nome) { doc.setFont('times','bold'); doc.setFontSize(12); cor(ink); doc.text(emp.nome, W - M, 13, {align: 'right'}); }
+    if (emp.contato) { doc.setFont('helvetica','normal'); doc.setFontSize(8); cor(mut); doc.text(emp.contato, W - M, 18, {align: 'right'}); }
+    doc.setDrawColor(221,216,204); doc.line(M, 23.5, W - M, 23.5); doc.setFont('helvetica','normal'); doc.setFontSize(8); cor(mut); doc.text(imv.nome + ' · ' + TIPOS[v.tipo] + ' · gerado em ' + dataHoraBR(agora()) + ' · protótipo', M, 289); doc.text(k + '/' + np, W - M, 289, {align: 'right'}); }
   const blob = doc.output('blob'); const nome = 'laudo-' + slug(imv.nome) + '-' + v.tipo + '-' + hojeArq() + '.pdf';
   v.medidas.pdf = blob.size; await DB.put('vistorias', v); await medir('Laudo em PDF', blob.size, imv.nome + ' · ' + np + ' páginas · ' + fotosTodas.length + ' fotos');
   baixar(blob, nome); toast('PDF gerado: ' + bytes(blob.size) + ', ' + np + ' páginas.', 5000); await render();

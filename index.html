@@ -105,7 +105,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p1-11';
+const VERSAO_APP = 'p2-01';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -311,7 +311,17 @@ async function render(){ await recarregar(); const v = VIEWS[S.view] || VIEWS.in
 
 /* ============ Regras de negócio ============ */
 const itensAtivos = imv => imv.comodos.flatMap(c => c.itens.filter(i => !i.retiradoEm).map(i => ({c, i})));
-const vistoriasDe = id => S.vistorias.filter(v => v.imovelId === id).sort((a,b)=>(a.criadaEm||'').localeCompare(b.criadaEm||''));
+// Contratos de administração: o imóvel guarda o número do contrato atual (1 quando não tem o campo).
+// As regras (próxima vistoria, referência, situação) olham só as vistorias do contrato atual.
+const ctAtual = imv => (imv && imv.contrato) || 1;
+const ctDe = o => (o && o.contrato) || 1;
+const imvPorId = id => S.imoveis.find(i => i.id === id);
+const vistoriasTodas = id => S.vistorias.filter(v => v.imovelId === id).sort((a,b)=>(a.criadaEm||'').localeCompare(b.criadaEm||''));
+const vistoriasDe = (id, ct) => { const n = ct || ctAtual(imvPorId(id)); return vistoriasTodas(id).filter(v => ctDe(v) === n); };
+function contratoInfo(imv, n){ if (n === ctAtual(imv)) return {n, desde: imv.contratoDesde || '', proprietario: imv.proprietario || '', periodicidade: imv.periodicidade || 'anual'}; return (imv.contratos || []).find(c => c.n === n) || {n}; }
+// Início de um contrato fechado: a data informada ou, se ficou em branco, a da primeira vistoria dele.
+function inicioContrato(imv, c){ if (c.desde) return dataBR(c.desde + 'T12:00'); const v = vistoriasDe(imv.id, c.n)[0]; return v ? dataBR(v.criadaEm) : '?'; }
+const encerramentoDe = (id, ct) => vistoriasDe(id, ct).find(v => v.tipo === 'encerramento' && v.status === 'concluida');
 const emCampo = id => vistoriasDe(id).find(v => v.status === 'em_campo' || v.status === 'recebida');
 const entradaConcluida = id => vistoriasDe(id).find(v => v.tipo === 'entrada' && v.status === 'concluida');
 function referenciaPara(imovelId, tipo){
@@ -334,7 +344,7 @@ function situacaoPeriodica(imv){
 }
 function proximoTipo(imovelId){ return entradaConcluida(imovelId) ? 'anual' : 'entrada'; }
 function itemMudouDepois(item, ref){ if (!ref) return null; const quando = ref.criadaEm; if (item.substituidoEm && item.substituidoEm > quando) return {tipo:'substituido', data: item.substituidoEm, motivo: item.motivo}; if (item.incluidoEm && item.incluidoEm > quando) return {tipo:'incluido', data: item.incluidoEm, motivo: item.motivo}; return null; }
-async function registrarMudanca(imv, tipo, comodo, item, texto){ imv.mudancas = imv.mudancas || []; imv.mudancas.push({id: uid(), data: agora(), tipo, comodo, item, texto}); }
+async function registrarMudanca(imv, tipo, comodo, item, texto){ imv.mudancas = imv.mudancas || []; imv.mudancas.push({id: uid(), data: agora(), tipo, comodo, item, texto, contrato: ctAtual(imv)}); }
 const inventarioTravado = imv => !!emCampo(imv.id);
 const registrarMudancas = imv => !!entradaConcluida(imv.id);
 
@@ -449,7 +459,7 @@ const VIEWS = {
     const lista = S.imoveis.map(i => { const vc = emCampo(i.id); const st = vc ? (vc.status === 'em_campo' ? `<span class="small warn">${esc(nomeTipo(vc))} em campo</span>` : `<span class="small warn">Devolução recebida, a conferir</span>`) : entradaConcluida(i.id) ? (sp => `<span class="small ${sp ? sp.cls : 'ok'}">${esc(sp ? sp.txt : 'Em dia')}</span>`)(situacaoPeriodica(i)) : `<span class="small mut">Aguardando vistoria de entrada</span>`;
       return `<button class="imv ${sel && sel.id === i.id ? 'sel' : ''}" data-a="ir" data-v="carteira" data-id="${i.id}"><span style="font-weight:600">${esc(i.nome)}</span>${st}</button>`; }).join('');
     return `${await topo()}<div class="layout"><nav class="lado" aria-label="Imóveis"><h2>Imóveis administrados</h2><p class="small mut" style="margin-bottom:8px">${S.imoveis.length} imóve${S.imoveis.length === 1 ? 'l' : 'is'}</p>${lista || '<p class="mut small">Nenhum imóvel ainda.</p>'}<button class="btn btn-o" style="margin-top:10px" data-a="ir" data-v="novoImovel">Cadastrar imóvel</button></nav>
-      <main class="princ">${sel ? await detalheImovel(sel, p.aba || 'linha') : '<div class="vazio"><h2>Comece cadastrando um imóvel</h2><p>O inventário nasce de um modelo e você ajusta ao imóvel.</p></div>'}</main></div>`;
+      <main class="princ">${sel ? await detalheImovel(sel, p.aba || 'linha', p.ct ? Number(p.ct) : 0) : '<div class="vazio"><h2>Comece cadastrando um imóvel</h2><p>O inventário nasce de um modelo e você ajusta ao imóvel.</p></div>'}</main></div>`;
   },
 
   async novoImovel(){
@@ -466,6 +476,29 @@ const VIEWS = {
       <label class="campo">Modelo<select id="f-modelo">${Object.entries(MODELOS).map(([k,m]) => `<option value="${k}">${esc(m.nome)}</option>`).join('')}</select></label>
       <p class="small mut">Depois de salvar, você tira o que não existe e inclui o que é específico deste imóvel na aba Inventário.</p>
       <div><button class="btn" data-a="salvarImovel">Salvar imóvel</button></div></div></div>`;
+  },
+
+  async novoContrato(p){
+    const imv = S.imoveis.find(i => i.id === p.id); if (!imv) return VIEWS.carteira({});
+    const n = ctAtual(imv); const enc = encerramentoDe(imv.id, n);
+    if (!enc) return VIEWS.carteira({id: imv.id});
+    const nVist = vistoriasDe(imv.id, n).filter(v => v.status === 'concluida').length;
+    const nComodos = imv.comodos.filter(c => c.itens.some(i => !i.retiradoEm)).length;
+    const muds = (imv.mudancas || []).filter(m => ctDe(m) === n && m.tipo !== 'periodo');
+    const cnt = t => muds.filter(m => m.tipo === t).length;
+    const det = [[cnt('retirado'), 'item retirado', 'itens retirados'], [cnt('incluido'), 'item incluído', 'itens incluídos'], [cnt('substituido'), 'substituído', 'substituídos']].filter(x => x[0]).map(x => x[0] + ' ' + (x[0] === 1 ? x[1] : x[2]));
+    return `${await topo()}<div class="wrap" style="max-width:760px"><div class="pilha">${voltar('carteira', 'Voltar ao imóvel', `data-id="${imv.id}"`)}
+      <h1>Iniciar novo contrato</h1><p class="mut">${esc(imv.nome)} · contrato ${n} encerrado em ${dataBR(enc.concluidaEm)}</p>
+      <div class="aviso info small">O contrato ${n} fica fechado, só para consulta: ${nVist === 1 ? 'a vistoria e o laudo continuam disponíveis' : 'as ' + nVist + ' vistorias e os laudos continuam disponíveis'}, mas não dá para lançar vistoria nele. O contrato ${n + 1} começa por uma vistoria de entrada, que vira a nova referência.</div>
+      <div class="grade2">
+        <label class="campo">Proprietário(a)<input id="nc-prop" value="${esc(imv.proprietario || '')}"></label>
+        <label class="campo">Contrato de administração desde<input id="nc-desde" type="date" min="${enc.concluidaEm.slice(0,10)}" value="${hojeArq() >= enc.concluidaEm.slice(0,10) ? hojeArq() : enc.concluidaEm.slice(0,10)}"></label>
+        <label class="campo">Periodicidade da vistoria periódica<select id="nc-per">${Object.entries(PERIODOS).map(([k,o]) => `<option value="${k}" ${k === (imv.periodicidade || 'anual') ? 'selected' : ''}>${o.n}</option>`).join('')}</select></label>
+      </div>
+      <h2 style="margin-top:8px">Inventário de partida</h2>
+      <div class="card pilha" style="gap:6px"><b>Como ficou no encerramento</b><span class="small mut">${itensAtivos(imv).length} itens em ${nComodos} cômodo${nComodos === 1 ? '' : 's'}${det.length ? ', com as mudanças registradas no contrato ' + n + ' (' + det.join(', ') + ')' : ''}. Antes de enviar a vistoria de entrada, você pode ajustar na aba Inventário.</span></div>
+      <p class="small mut">Os campos já vêm com os dados do contrato anterior. Troque o que for diferente.</p>
+      <div class="linha"><button class="btn" data-a="salvarNovoContrato" data-id="${imv.id}">Iniciar contrato ${n + 1}</button><button class="btn btn-l" data-a="ir" data-v="carteira" data-id="${imv.id}">Cancelar</button></div></div></div>`;
   },
 
   async enviar(p){
@@ -623,22 +656,26 @@ const VIEWS = {
 
 function progresso(t){ let total = 0, feitos = 0, fotos = 0; for (const c of t.p.comodos) for (const i of c.itens) { total++; const r = t.res[i.id]; if (r && r.e) feitos++; if (r && r.f) fotos += r.f.length; } for (const s of t.sug) fotos += (s.f || []).length; return {total, feitos, fotos}; }
 
-async function detalheImovel(imv, aba){
+async function detalheImovel(imv, aba, ctVer){
+  const nAt = ctAtual(imv);
+  // Contrato antigo: só consulta (linha do tempo e laudos).
+  if (ctVer && ctVer !== nAt) return contratoAntigo(imv, ctVer);
   const vs = vistoriasDe(imv.id); const vc = emCampo(imv.id);
   const prox = proximoTipo(imv.id);
-  const encerrado = vs.find(v => v.tipo === 'encerramento' && v.status === 'concluida');
+  const encerrado = encerramentoDe(imv.id);
   const sp = entradaConcluida(imv.id) ? situacaoPeriodica(imv) : null;
   let corpo = '';
   if (aba === 'linha') {
     const ev = [];
-    for (const v of vs) ev.push({d: v.criadaEm, h: `<b class="serif" style="font-size:18px">${esc(nomeTipo(v))}</b><span class="small mut">${v.status === 'concluida' ? 'Concluída em ' + dataBR(v.concluidaEm) : v.status === 'recebida' ? 'Devolução recebida, a conferir' : 'Em campo desde ' + dataBR(v.enviadaEm)}${v.vistoriador ? ' · ' + esc(v.vistoriador) : ''}${v.medidas && v.medidas.itensConferidos != null ? ' · ' + v.medidas.itensConferidos + ' itens conferidos' : ''}</span>
-      <div class="linha">${v.status === 'em_campo' ? `<button class="btn btn-l" data-a="ir" data-v="enviar" data-id="${imv.id}" data-vid="${v.id}">Ver o link</button>` : `<button class="btn btn-l" data-a="ir" data-v="conferir" data-vid="${v.id}">${v.status === 'recebida' ? 'Conferir' : 'Ver o que mudou'}</button><button class="btn btn-l" data-a="laudo" data-vid="${v.id}">Laudo PDF</button>`}</div>`});
-    for (const m of imv.mudancas || []) ev.push({d: m.data, h: `<b>${m.tipo === 'periodo' ? 'Contrato' : 'Inventário'}: ${esc(m.texto)}</b><span class="small mut">${esc(m.comodo)}</span>`});
+    for (const v of vs) ev.push({d: v.criadaEm, h: eventoVistoria(imv, v)});
+    for (const m of imv.mudancas || []) if (ctDe(m) === nAt) ev.push({d: m.data, h: `<b>${m.tipo === 'periodo' ? 'Contrato' : 'Inventário'}: ${esc(m.texto)}</b><span class="small mut">${esc(m.comodo)}</span>`});
+    if (nAt > 1) ev.push({d: imv.contratoIniciadoEm || (imv.contratoDesde + 'T00:00'), dl: imv.contratoDesde ? dataBR(imv.contratoDesde + 'T12:00') : '', h: `<b>Contrato ${nAt} iniciado</b><span class="small mut">${[imv.proprietario && 'Proprietário(a) ' + imv.proprietario, 'periódica ' + (PERIODOS[imv.periodicidade || 'anual'] || PERIODOS.anual).n.toLowerCase(), 'inventário de partida: ' + (imv.itensNoInicio != null ? imv.itensNoInicio : itensAtivos(imv).length) + ' itens'].filter(Boolean).map(esc).join(' · ')}</span>`});
     ev.sort((a,b) => (a.d||'').localeCompare(b.d||''));
-    corpo = (ev.length ? ev.map(e => `<div class="tl"><span class="lbl" style="padding-top:3px">${dataBR(e.d)}</span><div class="pilha" style="gap:2px">${e.h}</div></div>`).join('') : '<p class="mut" style="padding:12px 0">Nenhum registro ainda.</p>')
-      + (encerrado ? `<div class="aviso info pilha" style="margin-top:16px"><b>Contrato encerrado em ${dataBR(encerrado.concluidaEm)}</b><span class="small">A vistoria de encerramento foi concluída. Não há próximas vistorias para este imóvel.</span></div>` : '')
+    const antigos = (imv.contratos || []).slice().sort((a,b) => b.n - a.n).map(c => `<div class="card linha" style="justify-content:space-between;margin:10px 0 4px;background:#F3F0E8"><div class="pilha" style="gap:2px"><b class="serif" style="font-size:18px">Contrato ${c.n} · ${inicioContrato(imv, c)} a ${dataBR(c.ate)}</b><span class="small mut">Encerrado · ${c.vistorias || 0} vistoria${c.vistorias === 1 ? '' : 's'} · só consulta</span></div><button class="btn btn-o" data-a="ir" data-v="carteira" data-id="${imv.id}" data-ct="${c.n}">Ver contrato ${c.n}</button></div>`).join('');
+    corpo = antigos + (ev.length ? ev.map(e => `<div class="tl"><span class="lbl" style="padding-top:3px">${e.dl || dataBR(e.d)}</span><div class="pilha" style="gap:2px">${e.h}</div></div>`).join('') : '<p class="mut" style="padding:12px 0">Nenhum registro ainda.</p>')
+      + (encerrado ? `<div class="aviso info pilha" style="margin-top:16px"><b>Contrato encerrado em ${dataBR(encerrado.concluidaEm)}</b><span class="small">A vistoria de encerramento foi concluída. Não há próximas vistorias neste contrato.</span><span class="small">Se o imóvel voltar para a sua administração, comece um novo contrato. O histórico deste fica guardado.</span><div><button class="btn btn-o" data-a="ir" data-v="novoContrato" data-id="${imv.id}">Iniciar novo contrato</button></div></div>` : '')
       + (encerrado ? '' : vc ? `<div class="aviso small" style="margin-top:14px">${vc.status === 'em_campo' ? 'Há uma vistoria em campo. Receba a devolução antes de começar outra.' : 'Há uma devolução recebida para conferir e concluir.'}</div>`
-         : `<div class="card pilha" style="margin-top:16px"><h3>Próxima: ${esc(prox === 'anual' ? nomeTipo({tipo: 'anual', periodo: imv.periodicidade}) : TIPOS[prox])}${sp && sp.d ? ' · até ' + dataBR(sp.d.toISOString()) : ''}</h3><p class="small mut">${prox === 'entrada' ? 'Registra o estado de cada item. Vira a referência do contrato.' : 'Compara com a vistoria anterior.'}</p>
+         : `<div class="card pilha" style="margin-top:16px"><h3>Próxima: ${esc(prox === 'anual' ? nomeTipo({tipo: 'anual', periodo: imv.periodicidade}) : TIPOS[prox])}${sp && sp.d ? ' · até ' + dataBR(sp.d.toISOString()) : ''}</h3><p class="small mut">${prox === 'entrada' ? 'Registra o estado de cada item. Vira a referência do contrato' + (nAt > 1 ? ' ' + nAt : '') + '.' : 'Compara com a vistoria anterior.'}</p>
            <div class="grade2"><label class="campo">Tipo<select id="nv-tipo">${(prox === 'entrada' ? ['entrada'] : ['anual','encerramento']).map(t => `<option value="${t}">${t === 'anual' ? nomeTipo({tipo: 'anual', periodo: imv.periodicidade}) : TIPOS[t]}</option>`).join('')}</select></label><label class="campo">Vistoriador(a)<input id="nv-quem" placeholder="Nome"></label></div>
            <div><button class="btn" data-a="novaVistoria" data-id="${imv.id}" ${itensAtivos(imv).length ? '' : 'disabled'}>Preparar e enviar ao vistoriador</button></div>${itensAtivos(imv).length ? '' : '<p class="small warn">O inventário está vazio.</p>'}</div>`);
   } else {
@@ -649,8 +686,21 @@ async function detalheImovel(imv, aba){
       ${trav ? '' : `<div class="linha"><button class="btn btn-o" data-a="addComodo" data-id="${imv.id}">+ Cômodo</button></div>`}`;
   }
   const perSel = encerrado ? `<p class="small mut" style="margin-top:6px">Contrato encerrado em ${dataBR(encerrado.concluidaEm)}</p>` : `<label class="campo" style="flex-direction:row;align-items:center;gap:8px;margin-top:6px">Vistoria periódica:<select data-c="periodo" data-id="${imv.id}" style="min-height:36px;padding:4px 8px">${Object.entries(PERIODOS).map(([k,o]) => `<option value="${k}" ${k === (imv.periodicidade || 'anual') ? 'selected' : ''}>${o.n}</option>`).join('')}</select>${sp ? `<span class="small ${sp.cls}">${esc(sp.txt)}</span>` : ''}</label>`;
-  return `<div class="pilha" style="gap:2px"><h1 style="font-size:30px">${esc(imv.nome)}</h1><p class="mut small">${[imv.endereco, imv.proprietario && 'proprietário(a) ' + imv.proprietario, imv.contratoDesde && 'contrato desde ' + dataBR(imv.contratoDesde + 'T12:00')].filter(Boolean).map(esc).join(' · ')}</p>${perSel}</div>
+  return `<div class="pilha" style="gap:2px"><h1 style="font-size:30px">${esc(imv.nome)}</h1><p class="mut small">${[imv.endereco, imv.proprietario && 'proprietário(a) ' + imv.proprietario, imv.contratoDesde && (nAt > 1 ? 'contrato ' + nAt + ' desde ' : 'contrato desde ') + dataBR(imv.contratoDesde + 'T12:00')].filter(Boolean).map(esc).join(' · ')}</p>${perSel}</div>
     <div class="abas" role="tablist"><button class="aba ${aba === 'linha' ? 'sel' : ''}" role="tab" aria-selected="${aba === 'linha'}" data-a="ir" data-v="carteira" data-id="${imv.id}" data-aba="linha">Linha do tempo</button><button class="aba ${aba === 'inv' ? 'sel' : ''}" role="tab" aria-selected="${aba === 'inv'}" data-a="ir" data-v="carteira" data-id="${imv.id}" data-aba="inv">Inventário (${itensAtivos(imv).length})</button></div>${corpo}`;
+}
+function eventoVistoria(imv, v){
+  return `<b class="serif" style="font-size:18px">${esc(nomeTipo(v))}</b><span class="small mut">${v.status === 'concluida' ? 'Concluída em ' + dataBR(v.concluidaEm) : v.status === 'recebida' ? 'Devolução recebida, a conferir' : 'Em campo desde ' + dataBR(v.enviadaEm)}${v.vistoriador ? ' · ' + esc(v.vistoriador) : ''}${v.medidas && v.medidas.itensConferidos != null ? ' · ' + v.medidas.itensConferidos + ' itens conferidos' : ''}</span>
+      <div class="linha">${v.status === 'em_campo' ? `<button class="btn btn-l" data-a="ir" data-v="enviar" data-id="${imv.id}" data-vid="${v.id}">Ver o link</button>` : `<button class="btn btn-l" data-a="ir" data-v="conferir" data-vid="${v.id}">${v.status === 'recebida' ? 'Conferir' : 'Ver o que mudou'}</button><button class="btn btn-l" data-a="laudo" data-vid="${v.id}">Laudo PDF</button>`}</div>`;
+}
+function contratoAntigo(imv, n){
+  const c = contratoInfo(imv, n); const vs = vistoriasDe(imv.id, n);
+  const ev = vs.map(v => ({d: v.criadaEm, h: eventoVistoria(imv, v)}));
+  for (const m of imv.mudancas || []) if (ctDe(m) === n) ev.push({d: m.data, h: `<b>${m.tipo === 'periodo' ? 'Contrato' : 'Inventário'}: ${esc(m.texto)}</b><span class="small mut">${esc(m.comodo)}</span>`});
+  ev.sort((a,b) => (a.d||'').localeCompare(b.d||''));
+  return `<div class="pilha" style="gap:2px"><h1 style="font-size:30px">${esc(imv.nome)}</h1><p class="mut small">${[imv.endereco, c.proprietario && 'proprietário(a) ' + c.proprietario].filter(Boolean).map(esc).join(' · ')}</p></div>
+    <div class="aviso info linha" style="justify-content:space-between;margin:14px 0 6px"><div class="pilha" style="gap:2px"><b>Contrato ${n} · ${inicioContrato(imv, c)} a ${dataBR(c.ate)}</b><span class="small">Encerrado. Só consulta: dá para ver o que mudou e gerar os laudos de novo, mas não dá para lançar vistoria.</span></div><button class="btn btn-o" data-a="ir" data-v="carteira" data-id="${imv.id}">Voltar ao contrato atual</button></div>
+    ${ev.map(e => `<div class="tl"><span class="lbl" style="padding-top:3px">${dataBR(e.d)}</span><div class="pilha" style="gap:2px">${e.h}</div></div>`).join('') || '<p class="mut" style="padding:12px 0">Nenhum registro.</p>'}`;
 }
 
 /* ============ Câmera dentro do app ============ */
@@ -690,11 +740,23 @@ document.addEventListener('click', e => { const inp = e.target.closest('label') 
 /* ============ Ações ============ */
 async function salvarImovelAtual(imv){ await DB.put('imoveis', imv); await backupAuto(); }
 const A = {
-  async ir(d){ const p = {}; for (const k of ['id','vid','c','aba','todos']) if (d[k]) p[k] = d[k]; await ir(d.v, p); },
+  async ir(d){ const p = {}; for (const k of ['id','vid','c','aba','todos','ct']) if (d[k]) p[k] = d[k]; await ir(d.v, p); },
   async ajustes(){ await ir('ajustes'); },
   async copiar(d){ await copiar(d.t); },
   async papel(d){ await DB.kv('papel', d.v); S.papel = d.v; await ir('inicio'); },
   async trocarPapel(){ if (!confirm('Trocar o papel deste aparelho? Os dados não são apagados.')) return; await DB.kv('papel', null); S.papel = null; await ir('papel'); },
+  async salvarNovoContrato(d){
+    const imv = await DB.get('imoveis', d.id); const n = ctAtual(imv); const enc = encerramentoDe(imv.id, n);
+    if (!enc) { toast('O contrato atual ainda não foi encerrado.'); return; }
+    const desde = $('#nc-desde').value; if (!desde) { toast('Informe a data de início do novo contrato.'); return; }
+    if (desde < enc.concluidaEm.slice(0,10)) { toast('A data de início não pode ser anterior ao encerramento (' + dataBR(enc.concluidaEm) + ').', 5000); return; }
+    const nVist = vistoriasDe(imv.id, n).filter(v => v.status === 'concluida').length;
+    imv.contratos = (imv.contratos || []).concat({n, desde: imv.contratoDesde || '', ate: enc.concluidaEm, proprietario: imv.proprietario || '', periodicidade: imv.periodicidade || 'anual', vistorias: nVist});
+    imv.contrato = n + 1; imv.contratoDesde = desde; imv.proprietario = $('#nc-prop').value.trim(); imv.periodicidade = $('#nc-per').value || 'anual';
+    imv.contratoIniciadoEm = agora(); imv.itensNoInicio = itensAtivos(imv).length;
+    await salvarImovelAtual(imv); toast('Contrato ' + (n + 1) + ' iniciado. Ajuste o inventário e envie a vistoria de entrada.', 5000);
+    await ir('carteira', {id: imv.id});
+  },
   async salvarImovel(){
     const nome = $('#f-nome').value.trim(); if (!nome) { toast('Dê um nome ao imóvel.'); return; }
     const m = MODELOS[$('#f-modelo').value];
@@ -724,7 +786,7 @@ const A = {
     const tipo = $('#nv-tipo').value; const quem = $('#nv-quem').value.trim();
     const ref = referenciaPara(imv.id, tipo);
     if (tipo !== 'entrada' && !ref) { toast('Não há vistoria anterior concluída para comparar.'); return; }
-    const vist = {id: uid(), imovelId: imv.id, tipo, periodo: tipo === 'anual' ? (imv.periodicidade || 'anual') : null, status: 'em_campo', criadaEm: agora(), enviadaEm: agora(), vistoriador: quem, refId: ref ? ref.id : null, resultados: {}, sugestoes: [], classif: {}, medidas: {}};
+    const vist = {id: uid(), imovelId: imv.id, contrato: ctAtual(imv), tipo, periodo: tipo === 'anual' ? (imv.periodicidade || 'anual') : null, status: 'em_campo', criadaEm: agora(), enviadaEm: agora(), vistoriador: quem, refId: ref ? ref.id : null, resultados: {}, sugestoes: [], classif: {}, medidas: {}};
     vist.comodos = imv.comodos.map(c => ({id: c.id, nome: c.nome, itens: c.itens.filter(i => !i.retiradoEm).map(i => { const mud = itemMudouDepois(i, ref); return {id: i.id, nome: i.nome, qtd: i.qtd, mudanca: mud}; })})).filter(c => c.itens.length);
     const payload = {t: 'tarefa', v: 1, id: vist.id, tipo, periodo: vist.periodo, imovel: {nome: imv.nome, endereco: imv.endereco || ''}, ref: ref ? {tipo: ref.tipo, periodo: ref.periodo, data: ref.criadaEm} : null, pacote: false, quem,
       comodos: vist.comodos.map(c => ({id: c.id, nome: c.nome, itens: c.itens.map(i => { const r = ref && !i.mudanca ? (ref.resultados || {})[i.id] : null; const o = {id: i.id, nome: i.nome, qtd: i.qtd}; if (r && r.e) o.ant = {e: r.e, q: r.q ?? i.qtd, o: r.o || ''}; if (i.mudanca) o.nota = (i.mudanca.tipo === 'incluido' ? 'Incluído no inventário em ' : 'Substituído em ') + dataBR(i.mudanca.data); return o; })}))};
@@ -863,6 +925,7 @@ async function fotoPDF(fid){ const f = await DB.get('fotos', fid); if (!f) retur
 async function gerarLaudo(vid){
   await carregarJsPDF(); await recarregar();
   const v = await DB.get('vistorias', vid); const imv = await DB.get('imoveis', v.imovelId); const {ref, linhas} = comparar(v, imv);
+  const propLaudo = contratoInfo(imv, ctDe(v)).proprietario || '';
   const emp = (await DB.kv('empresa')) || {};
   const doc = new window.jspdf.jsPDF({unit: 'mm', format: 'a4'});
   const P = s => String(s).replace(/→/g, '->').replace(/[—–]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
@@ -896,7 +959,7 @@ async function gerarLaudo(vid){
   fonte(24, 'serif'); cor(ink); doc.text('Laudo de ' + tipoNome.toLowerCase(), M, y); y += 8;
   fonte(11.5, 'n'); cor(mut); for (const l of doc.splitTextToSize(imv.nome + (imv.endereco ? ' - ' + imv.endereco : ''), L)) { doc.text(l, M, y); y += 5.2; }
   y += 4;
-  const dados = [['Imóvel', imv.nome], ['Proprietário(a)', imv.proprietario || '-'], ['Vistoria feita por', v.vistoriador || '-'], ['Enviada em', dataHoraBR(v.enviadaEm)], ['Devolvida em', dataHoraBR(v.recebidaEm) || '-'],
+  const dados = [['Imóvel', imv.nome], ['Proprietário(a)', propLaudo || '-'], ['Vistoria feita por', v.vistoriador || '-'], ['Enviada em', dataHoraBR(v.enviadaEm)], ['Devolvida em', dataHoraBR(v.recebidaEm) || '-'],
     ['Comparação', ref ? 'com a ' + nomeTipo(ref).toLowerCase() + ' de ' + dataBR(ref.criadaEm) : 'primeiro registro do imóvel, sem comparação'], ['Situação', v.status === 'concluida' ? 'concluída em ' + dataBR(v.concluidaEm) : 'em conferência'], ['Código', v.id.toUpperCase()]];
   doc.setDrawColor(linha[0], linha[1], linha[2]);
   for (const [k, val] of dados) { rotulo(k, M, y + 4.6); fonte(11, 'n'); cor(ink); doc.text(doc.splitTextToSize(val, L - 58)[0], M + 58, y + 4.8); y += 7.2; doc.line(M, y, W - M, y); }
@@ -975,7 +1038,7 @@ async function gerarLaudo(vid){
   fonte(16, 'serif'); cor(acc); doc.text(num + '. De acordo', M, y); y += 8;
   fonte(10, 'n'); cor(ink); doc.text(doc.splitTextToSize('As partes conferiram este laudo e estão de acordo com o estado registrado.', L), M, y); y += 26;
   doc.setDrawColor(31,42,55);
-  for (const [j, nome, papel] of [[0, emp.nome || 'Administradora', 'Administradora'], [1, imv.proprietario || 'Proprietário(a)', 'Proprietário(a)']]) { const x = M + j * (L/2 + 6); doc.line(x, y, x + L/2 - 6, y); fonte(10, 'b'); cor(ink); doc.text(doc.splitTextToSize(nome, L/2 - 6)[0], x, y + 5); fonte(8.5, 'n'); cor(mut); doc.text(papel, x, y + 9.5); }
+  for (const [j, nome, papel] of [[0, emp.nome || 'Administradora', 'Administradora'], [1, propLaudo || 'Proprietário(a)', 'Proprietário(a)']]) { const x = M + j * (L/2 + 6); doc.line(x, y, x + L/2 - 6, y); fonte(10, 'b'); cor(ink); doc.text(doc.splitTextToSize(nome, L/2 - 6)[0], x, y + 5); fonte(8.5, 'n'); cor(mut); doc.text(papel, x, y + 9.5); }
   y += 22; fonte(8.5, 'n'); cor(mut);
   doc.text(doc.splitTextToSize('Fotos com a data e a hora em que foram tiradas: pela câmera do app, a hora do disparo; da galeria do celular, a data gravada pela câmera. Quando essa informação não existe, aparece "data do arquivo". Assinaturas manuais; o laudo não tem certificado digital.', L), M, y);
 

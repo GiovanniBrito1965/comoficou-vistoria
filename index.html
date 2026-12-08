@@ -105,7 +105,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-01';
+const VERSAO_APP = 'p2-02';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -237,12 +237,18 @@ async function codificar(obj){
   if (window.FFL && typeof BigInt === 'function') c = 'y' + b62.enc(FFL.deflateSync(u, {level: 9}));
   else if (window.FFL) c = 'x' + b64url(FFL.deflateSync(u, {level: 9}));
   else c = 'u' + b64url(u);
-  return c + '.' + c.length.toString(36);
+  // O WhatsApp do iPhone não transforma em link um trecho de letras e números sem separador
+  // com mais de ~600 caracteres (teste de 07/12/2026). No formato y, um hífen a cada 100
+  // caracteres resolve no iPhone e no Android; o leitor tira os hífens antes de decodificar.
+  const n = c.length;
+  if (c[0] === 'y') c = c.match(/.{1,100}/g).join('-');
+  return c + '.' + n.toString(36);
 }
 async function decodificar(bruto){
   let c = String(bruto || '').trim(); let exp = 0;
   const m = c.match(/^([A-Za-z0-9_-]+)(?:\.([0-9a-z]+))?/); if (!m) throw Object.assign(new Error('formato'), {got: 0});
   c = m[1]; exp = m[2] ? parseInt(m[2], 36) : 0;
+  if (c[0] === 'y') c = c.replace(/-/g, '');
   if (exp && c.length < exp) throw Object.assign(new Error('cortado'), {got: c.length, exp});
   try {
     const k = c[0], corpo = c.slice(1); let u;

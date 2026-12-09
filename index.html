@@ -91,6 +91,8 @@ p{margin:0}
 .sel-cel{display:none}.curto{display:none}
 .sig{position:relative;border:1px solid var(--line);border-radius:8px;background:#fff;height:160px;touch-action:none}.sig canvas{position:absolute;inset:0;width:100%;height:100%}
 .sig .ln{position:absolute;left:16px;right:16px;bottom:34px;border-bottom:1px solid #9AA3AE;pointer-events:none}.sig .hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12px;color:var(--mut);pointer-events:none}
+.cam-ajuda{position:fixed;inset:0;z-index:60;background:rgba(20,26,33,.55);display:flex;align-items:flex-end;justify-content:center}.cam-ajuda.hide{display:none}
+.cam-ajuda-box{background:var(--bg,#F7F5EF);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:22px 18px calc(18px + env(safe-area-inset-bottom))}.cam-ajuda-box ol{margin:6px 0 0 18px;line-height:1.55}.cam-ajuda-box li{margin-bottom:6px}
 .chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer}.chk input{width:22px;height:22px;margin-top:2px;flex:none}
 @media (max-width:1100px){.lado{max-width:260px}}
 @media (max-width:700px){.sel-cel{display:flex;flex-direction:column;gap:6px;padding:14px 16px 0}.layout.com-sel .lado{display:none}.longo{display:none}.curto{display:inline}.faixa{padding:10px 14px}}
@@ -115,7 +117,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-05';
+const VERSAO_APP = 'p2-06';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -596,10 +598,10 @@ const VIEWS = {
     return `${await topo()}<div class="wrap" style="max-width:900px"><div class="pilha">${voltar('carteira')}
       <h1>Receber devolução</h1>
       ${rec ? `<ol class="pilha" style="padding:0;list-style:none">
-        <li class="card"><span class="lbl ok">1 · Conferido</span><p><b>Pacote completo</b> · ${esc(imv.nome)} · ${esc(nomeTipo(rec))}</p><p class="small mut">${rec.medidas.itensConferidos} de ${rec.medidas.itensTotal} itens conferidos · ${rec.medidas.fotosDevolucao} fotos · ${rec.sugestoes.length} sugest${rec.sugestoes.length === 1 ? 'ão' : 'ões'} · ${bytes(rec.medidas.devolucao)}</p></li>
+        <li class="card"><span class="lbl ok">1 · Conferido</span><p><b>${rec.entregaDireta ? 'Entregue direto' : 'Pacote completo'}</b> · ${esc(imv.nome)} · ${esc(nomeTipo(rec))}</p><p class="small mut">${rec.medidas.itensConferidos} de ${rec.medidas.itensTotal} itens conferidos · ${rec.medidas.fotosDevolucao} fotos · ${rec.sugestoes.length} sugest${rec.sugestoes.length === 1 ? 'ão' : 'ões'} · ${bytes(rec.medidas.devolucao)}</p></li>
         <li class="card"><span class="lbl ok">2 · Gravado</span><p><b>No arquivo central</b>${(await DB.kv('backupDir')) ? ' e no backup' : ''}</p></li>
-        <li class="card pilha"><span class="lbl" style="color:var(--acc)">3 · Recibo para o vistoriador</span><p class="small mut">Só depois de abrir este recibo o celular do vistoriador apaga a vistoria. Código: <b>${esc(rec.codigo)}</b></p>
-          <div class="linha"><button class="btn" data-a="copiarRecibo" data-id="${rec.id}">Copiar mensagem com o recibo</button><button class="btn btn-o" data-a="copiar" data-t="${esc(recibo)}">Copiar só o link</button></div></li></ol>
+        ${rec.entregaDireta ? '<li class="card"><span class="lbl ok">3 · Entregue neste aparelho</span><p class="small mut">A vistoria foi feita e entregue aqui mesmo. Não precisa de recibo: ela já saiu da lista do campo.</p></li>' : `<li class="card pilha"><span class="lbl" style="color:var(--acc)">3 · Recibo para o vistoriador</span><p class="small mut">Só depois de abrir este recibo o celular do vistoriador apaga a vistoria. Código: <b>${esc(rec.codigo)}</b></p>
+          <div class="linha"><button class="btn" data-a="copiarRecibo" data-id="${rec.id}">Copiar mensagem com o recibo</button><button class="btn btn-o" data-a="copiar" data-t="${esc(recibo)}">Copiar só o link</button></div></li>`}</ol>
         <div><button class="btn" data-a="ir" data-v="conferir" data-vid="${rec.id}">Ver o que mudou</button></div>`
       : `<div class="card pilha"><p>Escolha o arquivo de devolução que o vistoriador mandou (termina em <b>.zip</b>). No WhatsApp Web, baixe o documento antes.</p>
         <label class="btn" style="align-self:flex-start">Escolher arquivo<input type="file" accept=".zip,application/zip" class="hide" data-c="importarDevolucao"></label></div>`}
@@ -731,6 +733,7 @@ const VIEWS = {
         <label class="chk card"><input type="checkbox" id="ass-ok" ${ok ? 'checked' : ''}><span>${esc(declaracao(t)).replace(esc(t.p.imovel.nome), '<b>' + esc(t.p.imovel.nome) + '</b>')}</span></label>
         <div><div class="linha" style="justify-content:space-between;margin-bottom:6px"><span class="small mut">Assine com o dedo</span><button class="btn btn-l" data-a="assLimpar">Limpar</button></div>
         <div class="sig"><canvas id="ass-canvas" ${ok ? `data-png="${t.ass.png}"` : ''}></canvas><div class="ln"></div><div class="hint" id="ass-hint">Assine aqui</div></div></div>`; })()}
+      ${await (async () => { const ve = await DB.get('vistorias', t.id); return ve && ['em_campo', 'recebida'].includes(ve.status) ? `<div class="card pilha" style="border:2px solid var(--acc)"><b>Esta vistoria saiu do escritório deste aparelho.</b><span class="small mut">Dá para entregar direto, sem gerar arquivo: a devolução entra no escritório agora, com as fotos e a assinatura, e o app volta para o papel de escritório.</span><button class="btn" data-a="entregarDireto" data-id="${t.id}">Entregar direto ao escritório deste aparelho</button></div><p class="small mut" style="text-align:center">ou</p>` : ''; })()}
       <div class="aviso info small">O app monta um arquivo .zip com os dados, as fotos e a sua assinatura. Mande ao escritório pelo WhatsApp (como documento) ou por e-mail. A vistoria continua neste aparelho até o escritório mandar o recibo.</div>
       <button class="btn" data-a="gerarDevolucao" data-id="${t.id}">Gerar e enviar o pacote</button>
       ${t.devolucaoBytes ? `<p class="small mut">Último pacote: ${bytes(t.devolucaoBytes)} · código ${esc(t.codigo)}</p>` : ''}</div>`;
@@ -753,6 +756,17 @@ function iniciarAssinatura(){
   cv.addEventListener('pointermove', e => { if (!ant) return; const p = pos(e); g.beginPath(); g.moveTo(ant[0], ant[1]); g.lineTo(p[0], p[1]); g.stroke(); ant = p; });
   const fim = () => { if (ant) { ASS.tracos++; const h = $('#ass-hint'); if (h) h.textContent = 'Assinado'; } ant = null; };
   cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim);
+}
+// Confere nome, declaração e traço; grava a assinatura na tarefa. Devolve false se faltar algo.
+async function lerAssinatura(t){
+  if (!$('#ass-canvas')) return true;
+  const nome = $('#ass-nome').value.trim(); const falta = [];
+  if (nome.split(/\s+/).filter(Boolean).length < 2) falta.push('seu nome completo');
+  if (!$('#ass-ok').checked) falta.push('marcar a declaração');
+  if (!ASS.tracos) falta.push('assinar com o dedo');
+  if (falta.length) { toast('Falta ' + falta.join(', ') + '.', 5000); return false; }
+  t.ass = {nome, png: assinaturaPNG() || (t.ass && t.ass.png), em: agora(), decl: declaracao(t), ref: await impressaoTarefa(t)};
+  await DB.put('tarefas', t); return true;
 }
 function assinaturaPNG(){ const cv = ASS.cv; if (!cv || !ASS.tracos) return null;
   // recorta só o traço (com margem) e reduz para no máximo 600 px de largura, fundo transparente
@@ -831,11 +845,33 @@ async function quadroModelos(){
 // Com a câmera dentro da página, o navegador não sai da tela.
 const temCamera = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext;
 const CAM = {stream: null, alvo: null};
+// Tela de ajuda quando a câmera não abre (p2-06): passos para liberar a permissão no Android ou no iPhone.
+function ajudaCamera(e, alvo, titulo){
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
+  const negada = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+  const passos = !negada ? `<p>A câmera parece estar ocupada ou indisponível (${esc(e && e.name || 'erro')}).</p><ol><li>Feche outros apps que possam estar usando a câmera (WhatsApp, chamada de vídeo, a própria câmera).</li><li>Toque em <b>Tentar de novo</b>.</li></ol>`
+    : android ? `<ol><li>Segure o dedo no ícone do <b>Vistoria</b> na tela inicial › <b>Informações do app</b> (ⓘ) › <b>Permissões</b> › <b>Câmera</b> › <b>Permitir durante o uso do app</b>.</li>
+        <li>Se não achar ali: no <b>Chrome</b>, toque em ⋮ › <b>Configurações</b> › <b>Configurações do site</b> › <b>Câmera</b>. Se vistoria.comoficou.com.br estiver em <b>Bloqueados</b>, toque nele e escolha <b>Permitir</b>.</li>
+        <li>Se ainda não abrir: <b>Configurações do Android</b> › <b>Apps</b> › <b>Chrome</b> › <b>Permissões</b> › <b>Câmera</b> › <b>Permitir durante o uso do app</b>.</li>
+        <li>Feche o app por completo (deslize para cima na lista de apps abertos), abra de novo e toque em <b>Câmera</b>. Se o celular perguntar, toque em <b>Permitir</b>.</li></ol>`
+    : ios ? `<ol><li>Abra os <b>Ajustes</b> do iPhone › <b>Apps</b> › <b>Safari</b> › <b>Câmera</b> e escolha <b>Perguntar</b> ou <b>Permitir</b>. (Em versões mais antigas do iOS: Ajustes › Safari › Câmera.)</li>
+        <li>Se estiver usando pelo Safari: toque em <b>aA</b> na barra de endereço › <b>Ajustes do Site</b> › <b>Câmera</b> › <b>Permitir</b>.</li>
+        <li>Feche o app, abra de novo e toque em <b>Câmera</b>. Quando o iPhone perguntar, toque em <b>Permitir</b>.</li></ol><p class="small mut">Acredito que, no app instalado na tela de início, o iPhone pode perguntar de novo a cada vez que o app é aberto.</p>`
+    : `<ol><li>Na barra de endereço do navegador, toque no cadeado ou no ícone de câmera e libere a câmera para vistoria.comoficou.com.br.</li><li>Recarregue a página e toque em <b>Câmera</b>.</li></ol>`;
+  let el = $('#cam-ajuda'); if (!el) { el = document.createElement('div'); el.id = 'cam-ajuda'; el.className = 'cam-ajuda'; el.setAttribute('role', 'dialog'); document.body.appendChild(el); }
+  el.innerHTML = `<div class="cam-ajuda-box pilha"><h2 style="font-size:22px">${negada ? 'A câmera está bloqueada' : 'A câmera não abriu'}</h2>
+    ${negada ? '<p class="small">O celular não deixou o app usar a câmera. Dá para liberar em poucos passos:</p>' : ''}<div class="small">${passos}</div>
+    <div class="aviso info small">Enquanto isso, use <b>Galeria</b>: no Android ela normalmente também oferece tirar a foto na hora.</div>
+    <button class="btn" id="cam-ajuda-tentar">Tentar de novo</button><button class="btn btn-o" id="cam-ajuda-fechar">Fechar e usar a Galeria</button></div>`;
+  el.classList.remove('hide');
+  $('#cam-ajuda-fechar').onclick = () => el.classList.add('hide');
+  $('#cam-ajuda-tentar').onclick = () => { el.classList.add('hide'); abrirCamera(alvo, titulo); };
+}
 async function abrirCamera(alvo, titulo){
   CAM.alvo = alvo; $('#cam-tit').textContent = titulo || 'Foto'; $('#cam-info').textContent = '';
   try {
     CAM.stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1440}}});
-  } catch(e){ toast('Não foi possível abrir a câmera (' + (e.name === 'NotAllowedError' ? 'permissão negada' : e.name) + '). Use Galeria.', 6000); CAM.alvo = null; return; }
+  } catch(e){ const alvo = CAM.alvo; CAM.alvo = null; ajudaCamera(e, alvo, titulo); return; }
   const v = $('#cam-v'); v.srcObject = CAM.stream; $('#cam').classList.remove('hide'); $('#cam-disparo').disabled = false;
   try { await v.play(); } catch(e){}
 }
@@ -1004,18 +1040,27 @@ const A = {
   async colarLink(){ const t = ($('#colar-msg') || {}).value || ''; const m = t.replace(/\s+/g, '').match(/[#&?]v=([A-Za-z0-9_-]+(?:\.[0-9a-z]+)?)/); if (!m) { toast('Não achei o link da vistoria no texto colado.', 5000); return; } await receberTarefa(m[1]); },
   async reabrir(d){ if (!confirm('Reabrir para corrigir? Depois gere e envie o pacote de novo; o anterior deixa de valer.')) return; const t = await DB.get('tarefas', d.id); t.status = 'aberta'; await DB.put('tarefas', t); await render(); },
   async apagarSug(d){ const t = await DB.get('tarefas', d.id); t.sug = t.sug.filter(s => s.id !== d.sid); await DB.put('tarefas', t); await render(); },
+  async entregarDireto(d){
+    const t = await DB.get('tarefas', d.id); const v = await DB.get('vistorias', t.id);
+    if (!v || !['em_campo', 'recebida'].includes(v.status)) { toast('O escritório deste aparelho não está esperando esta vistoria. Use "Gerar e enviar o pacote".', 6000); return; }
+    if (!(await lerAssinatura(t))) return;
+    if (v.status === 'recebida' && !confirm('O escritório já recebeu uma devolução desta vistoria. Substituir por esta?')) return;
+    const ids = []; for (const r of Object.values(t.res)) ids.push(...(r.f || [])); for (const s of t.sug) ids.push(...(s.f || []));
+    let nf = 0; for (const fid of ids) { const f = await DB.get('fotos', fid); if (!f) continue; delete f.tarefaId; f.vistoriaId = v.id; f.origem = 'campo'; await DB.put('fotos', f); nf++; }
+    v.assinatura = t.ass ? {nome: t.ass.nome, png: t.ass.png, em: t.ass.em, decl: t.ass.decl} : null;
+    v.resultados = t.res || {}; v.sugestoes = (t.sug || []).map(s => Object.assign({}, s, {decisao: null}));
+    v.status = 'recebida'; v.recebidaEm = agora(); v.entregaDireta = true;
+    v.codigo = (await sha256hex(new TextEncoder().encode(JSON.stringify({r: v.resultados, s: v.sugestoes, a: v.recebidaEm})))).slice(0, 10);
+    let total = 0, feitos = 0; for (const c of v.comodos) for (const i of c.itens) { total++; if (v.resultados[i.id] && v.resultados[i.id].e) feitos++; }
+    v.medidas = Object.assign(v.medidas || {}, {devolucao: 0, fotosDevolucao: nf, itensTotal: total, itensConferidos: feitos});
+    await DB.put('vistorias', v); await DB.del('tarefas', t.id);
+    await DB.kv('papel', 'escritorio'); S.papel = 'escritorio'; await backupAuto();
+    toast('Vistoria entregue ao escritório deste aparelho.', 5000); await ir('receber', {vid: v.id});
+  },
   assLimpar(){ const cv = ASS.cv; if (!cv) return; cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); delete cv.dataset.png; ASS.tracos = 0; const h = $('#ass-hint'); if (h) h.textContent = 'Assine aqui'; },
   async gerarDevolucao(d){
     const t = await DB.get('tarefas', d.id);
-    if ($('#ass-canvas')) {
-      const nome = $('#ass-nome').value.trim(); const falta = [];
-      if (nome.split(/\s+/).filter(Boolean).length < 2) falta.push('seu nome completo');
-      if (!$('#ass-ok').checked) falta.push('marcar a declaração');
-      if (!ASS.tracos) falta.push('assinar com o dedo');
-      if (falta.length) { toast('Falta ' + falta.join(', ') + '.', 5000); return; }
-      t.ass = {nome, png: assinaturaPNG() || (t.ass && t.ass.png), em: agora(), decl: declaracao(t), ref: await impressaoTarefa(t)};
-      await DB.put('tarefas', t);
-    }
+    if (!(await lerAssinatura(t))) return;
     toast('Montando o pacote…', 8000);
     const arqs = []; const fotos = {};
     const addFoto = async fid => { const f = await DB.get('fotos', fid); if (!f) return; const nome = 'fotos/' + fid + '.jpg'; arqs.push({nome, dados: new Uint8Array(await f.blob.arrayBuffer())}); fotos[fid] = {nome, w: f.w, h: f.h, em: f.tiradaEm || f.criadaEm, fd: f.fonteData || ''}; };

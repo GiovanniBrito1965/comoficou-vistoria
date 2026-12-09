@@ -105,7 +105,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-02';
+const VERSAO_APP = 'p2-03';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -130,6 +130,14 @@ const MODELOS = {
   ]},
   zero: {nome:'Começar do zero', comodos:[]}
 };
+
+/* ============ Modelos próprios (kv 'modelos') ============ */
+// Um modelo guarda só cômodos e itens com quantidade: {id, nome, criadoEm, origem, comodos:[{nome, itens:[{nome, qtd}]}]}
+async function modelosProprios(){ return (await DB.kv('modelos')) || []; }
+async function gravarModelos(l){ await DB.kv('modelos', l); await backupAuto(); }
+const contaModelo = m => ({c: m.comodos.length, i: m.comodos.reduce((t, c) => t + c.itens.length, 0)});
+const modeloDoApp = k => ({id: 'app:' + k, nome: MODELOS[k].nome, comodos: MODELOS[k].comodos.map(([n, its]) => ({nome: n, itens: its.map(([a, q]) => ({nome: a, qtd: q}))}))});
+let MDL = null; // rascunho do modelo em edição
 
 /* ============ Utilidades ============ */
 const $ = (s, r=document) => r.querySelector(s);
@@ -383,7 +391,7 @@ const temPasta = () => !!window.showDirectoryPicker;
 async function permissaoPasta(dir, pedir){ if (!dir) return false; const o = {mode:'readwrite'}; if (await dir.queryPermission(o) === 'granted') return true; if (pedir && await dir.requestPermission(o) === 'granted') return true; return false; }
 async function dadosParaBackup(){
   return { formato: 'vistoria-backup', versao: 1, app: VERSAO_APP, geradoEm: agora(),
-    empresa: (await DB.kv('empresa')) || null, imoveis: await DB.all('imoveis'), vistorias: await DB.all('vistorias'), medicoes: await DB.all('medicoes'),
+    empresa: (await DB.kv('empresa')) || null, modelos: (await DB.kv('modelos')) || [], imoveis: await DB.all('imoveis'), vistorias: await DB.all('vistorias'), medicoes: await DB.all('medicoes'),
     fotos: (await DB.all('fotos')).map(f => ({id: f.id, w: f.w, h: f.h, origem: f.origem, vistoriaId: f.vistoriaId, criadaEm: f.criadaEm, tiradaEm: f.tiradaEm, fonteData: f.fonteData})) };
 }
 async function fazerBackup(pedir){
@@ -415,6 +423,7 @@ async function restaurar(dados, pegarFoto){
   if (!dados || dados.formato !== 'vistoria-backup') throw new Error('Arquivo de backup não reconhecido.');
   for (const s of ['imoveis','vistorias','fotos','medicoes']) await DB.clear(s);
   if (dados.empresa) await DB.kv('empresa', dados.empresa);
+  if (Array.isArray(dados.modelos)) await DB.kv('modelos', dados.modelos);
   for (const x of dados.imoveis) await DB.put('imoveis', x);
   for (const x of dados.vistorias) await DB.put('vistorias', x);
   for (const x of dados.medicoes || []) await DB.put('medicoes', x);
@@ -479,9 +488,31 @@ const VIEWS = {
         <label class="campo">Periodicidade da vistoria periódica<select id="f-per">${Object.entries(PERIODOS).map(([k,o]) => `<option value="${k}" ${k === 'anual' ? 'selected' : ''}>${o.n}</option>`).join('')}</select></label>
       </div>
       <h2 style="margin-top:8px">Ponto de partida do inventário</h2>
-      <label class="campo">Modelo<select id="f-modelo">${Object.entries(MODELOS).map(([k,m]) => `<option value="${k}">${esc(m.nome)}</option>`).join('')}</select></label>
+      <label class="campo">Modelo<select id="f-modelo">${await (async () => { const mp = await modelosProprios(); const op = (v, m) => `<option value="${v}">${esc(m.nome)}${m.comodos.length ? ' · ' + contaModelo(m).i + ' itens' : ''}</option>`;
+        return (mp.length ? `<optgroup label="Seus modelos">${mp.map(m => op('u:' + m.id, m)).join('')}</optgroup><optgroup label="Modelos do app">` : '') + Object.keys(MODELOS).map(k => op(k, modeloDoApp(k))).join('') + (mp.length ? '</optgroup>' : ''); })()}</select></label>
       <p class="small mut">Depois de salvar, você tira o que não existe e inclui o que é específico deste imóvel na aba Inventário.</p>
       <div><button class="btn" data-a="salvarImovel">Salvar imóvel</button></div></div></div>`;
+  },
+
+  async modelo(p){
+    const app = (p.m || '').startsWith('app:');
+    if (!MDL || MDL.id !== p.m) {
+      const base = app ? modeloDoApp(p.m.slice(4)) : (await modelosProprios()).find(x => x.id === p.m);
+      if (!base) return VIEWS.ajustes({});
+      MDL = JSON.parse(JSON.stringify(base)); MDL.novoEm = -1; MDL.mexeu = false;
+    }
+    const k = contaModelo(MDL);
+    const itemH = (ci, ii, it) => `<div class="it"><span>${esc(it.nome)}${it.qtd > 1 ? ` <span class="mut">· ${it.qtd} un</span>` : ''}</span>${app ? '' : `<span class="linha"><button class="btn btn-l" data-a="mdlQtd" data-i="${ci}" data-j="${ii}">Qtd</button><button class="btn btn-l" data-a="mdlRenItem" data-i="${ci}" data-j="${ii}">Renomear</button><button class="btn btn-l" data-a="mdlRmItem" data-i="${ci}" data-j="${ii}">Tirar</button></span>`}</div>`;
+    const comH = (c, ci) => `<div class="com"><div class="com-h"><b class="serif" style="font-size:18px">${esc(c.nome)}</b>${app ? '' : `<div class="linha"><button class="btn btn-l" data-a="mdlNovoItem" data-i="${ci}">+ Item</button><button class="btn btn-l" data-a="mdlRenCom" data-i="${ci}">Renomear</button><button class="btn btn-l" data-a="mdlRmCom" data-i="${ci}">Tirar cômodo</button></div>`}</div>${c.itens.map((it, ii) => itemH(ci, ii, it)).join('') || '<p class="small mut" style="padding:8px 12px">Sem itens.</p>'}</div>`
+      + (MDL.novoEm === ci ? `<div class="card pilha" style="border:2px solid var(--ink);gap:8px;margin:-4px 0 8px"><b>Novo item em ${esc(c.nome)}</b><div class="grade2"><label class="campo">Nome do item<input id="mdl-it-nome"></label><label class="campo">Quantidade<input id="mdl-it-qtd" type="number" min="1" value="1"></label></div><div class="linha"><button class="btn" data-a="mdlIncluirItem" data-i="${ci}">Incluir</button><button class="btn btn-l" data-a="mdlCancelarItem">Cancelar</button></div></div>` : '');
+    return `${await topo()}<div class="wrap" style="max-width:900px"><div class="pilha"><button class="btn btn-l" style="align-self:flex-start" data-a="mdlSair">‹ Voltar aos Ajustes</button>
+      <h1>${app ? 'Modelo do app' : 'Editar modelo'}</h1>
+      ${app ? `<p><b>${esc(MDL.nome)}</b></p>` : `<label class="campo">Nome do modelo<input id="mdl-nome-ed" value="${esc(MDL.nome)}"></label>`}
+      <p class="small mut">${k.c} cômodo${k.c === 1 ? '' : 's'} · ${k.i} ite${k.i === 1 ? 'm' : 'ns'}${MDL.criadoEm ? ' · salvo em ' + dataBR(MDL.criadoEm) + (MDL.origem ? ' a partir de ' + esc(MDL.origem) : '') : ''}</p>
+      <div class="aviso info small">${app ? 'Os modelos do app não podem ser alterados. Para adaptar este, use "Salvar como outro modelo" e edite a cópia.' : 'As mudanças valem só para os próximos imóveis cadastrados com este modelo. Os imóveis que já existem não mudam. No modelo não há registro de mudanças: tirar um item apaga o item do modelo.'}</div>
+      ${MDL.comodos.map(comH).join('')}
+      ${app ? '' : '<div class="linha"><button class="btn btn-o" data-a="mdlNovoCom">+ Cômodo</button></div>'}
+      <div class="linha" style="margin-top:8px">${app ? '' : '<button class="btn" data-a="mdlSalvar">Salvar modelo</button><button class="btn btn-l" data-a="mdlDescartar">Descartar mudanças</button>'}<span style="flex:1"></span><button class="btn btn-l" data-a="mdlSalvarComo">Salvar como outro modelo</button></div></div></div>`;
   },
 
   async novoContrato(p){
@@ -572,12 +603,13 @@ const VIEWS = {
   },
 
   async ajustes(){
-    const papel = S.papel; const dir = await DB.kv('backupDir'); const ult = await DB.kv('ultimoBackup'); const emp = (await DB.kv('empresa')) || {};
+    MDL = null; const papel = S.papel; const dir = await DB.kv('backupDir'); const ult = await DB.kv('ultimoBackup'); const emp = (await DB.kv('empresa')) || {};
     const med = (await DB.all('medicoes')).sort((a,b)=>b.quando.localeCompare(a.quando));
     const ok = dir && await permissaoPasta(dir, false);
     return `${await topo()}<div class="wrap" style="max-width:860px"><div class="pilha">${voltar('inicio')}
       <h1>Ajustes</h1>
       <div class="card pilha"><h3>Papel deste aparelho</h3><p>Atual: <b>${papel === 'escritorio' ? 'Escritório' : 'Campo'}</b></p><div><button class="btn btn-o" data-a="trocarPapel">Trocar papel</button></div></div>
+      ${papel === 'escritorio' ? await quadroModelos() : ''}
       ${papel === 'escritorio' ? `<div class="card pilha"><h3>Empresa (cabeçalho do laudo)</h3><p class="small mut">Aparece no topo de todas as páginas do laudo.</p>
         <div class="grade2"><label class="campo">Nome da empresa<input id="emp-nome" value="${esc(emp.nome || '')}" placeholder="Ex.: Brito Administração de Imóveis"></label><label class="campo">Contato (telefone, e-mail, CRECI)<input id="emp-contato" value="${esc(emp.contato || '')}"></label></div>
         <div class="linha">${emp.logo ? `<img src="${emp.logo}" alt="Logotipo" style="max-height:56px;max-width:200px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px">` : '<span class="small mut">Sem logotipo.</span>'}<label class="btn btn-o">${emp.logo ? 'Trocar logotipo' : 'Escolher logotipo'}<input type="file" accept="image/png,image/jpeg" class="hide" data-c="logo"></label>${emp.logo ? '<button class="btn btn-l" data-a="tirarLogo">Remover logotipo</button>' : ''}</div>
@@ -686,7 +718,13 @@ async function detalheImovel(imv, aba, ctVer){
            <div><button class="btn" data-a="novaVistoria" data-id="${imv.id}" ${itensAtivos(imv).length ? '' : 'disabled'}>Preparar e enviar ao vistoriador</button></div>${itensAtivos(imv).length ? '' : '<p class="small warn">O inventário está vazio.</p>'}</div>`);
   } else {
     const trav = inventarioTravado(imv); const reg = registrarMudancas(imv);
-    corpo = `${trav ? '<div class="aviso small" style="margin:10px 0">Inventário travado enquanto há vistoria em campo ou a conferir.</div>' : reg ? '<p class="small mut" style="margin:10px 0">A entrada já foi concluída: cada mudança fica registrada com data e motivo.</p>' : '<p class="small mut" style="margin:10px 0">Ajuste livremente antes da vistoria de entrada.</p>'}
+    const nCom = imv.comodos.filter(c => c.itens.some(i => !i.retiradoEm)).length, nIt = itensAtivos(imv).length;
+    corpo = `<div class="linha" style="justify-content:space-between;align-items:center;gap:10px">${trav ? '<div class="aviso small" style="margin:10px 0">Inventário travado enquanto há vistoria em campo ou a conferir.</div>' : reg ? '<p class="small mut" style="margin:10px 0">A entrada já foi concluída: cada mudança fica registrada com data e motivo.</p>' : '<p class="small mut" style="margin:10px 0">Ajuste livremente antes da vistoria de entrada.</p>'}${nIt ? '<button class="btn btn-o" data-a="mdlAbrirCaixa">Salvar como modelo</button>' : ''}</div>
+      <div class="card pilha hide" id="mdl-caixa" style="border:2px solid var(--ink);gap:8px;margin-bottom:10px"><h3>Salvar este inventário como modelo</h3>
+        <label class="campo">Nome do modelo<input id="mdl-nome" value="${esc(imv.modelo && !Object.values(MODELOS).some(x => x.nome === imv.modelo) ? imv.modelo : 'Modelo · ' + imv.nome)}"></label>
+        <p class="small">Vão para o modelo: <b>${nCom} cômodo${nCom === 1 ? '' : 's'} e ${nIt} ite${nIt === 1 ? 'm' : 'ns'}, com as quantidades</b>.</p>
+        <p class="small mut">Não vão: estado dos itens, observações, fotos, itens retirados e o histórico de mudanças. O modelo serve só como ponto de partida de um imóvel novo.</p>
+        <div class="linha"><button class="btn" data-a="mdlSalvarDoImovel" data-id="${imv.id}">Salvar modelo</button><button class="btn btn-l" data-a="mdlFecharCaixa">Cancelar</button></div></div>
       ${imv.comodos.map(c => `<div class="com"><div class="com-h"><b class="serif" style="font-size:18px">${esc(c.nome)}</b>${trav ? '' : `<div class="linha"><button class="btn btn-l" data-a="addItem" data-id="${imv.id}" data-c="${c.id}">+ Item</button>${c.itens.some(i => !i.retiradoEm) ? '' : `<button class="btn btn-l" data-a="rmComodo" data-id="${imv.id}" data-c="${c.id}">Remover cômodo</button>`}</div>`}</div>
         ${c.itens.filter(i => !i.retiradoEm).map(i => `<div class="it"><span>${esc(i.nome)}${i.qtd > 1 ? ` <span class="mut">· ${i.qtd} un</span>` : ''}${i.incluidoEm && reg ? ` <span class="tag b">incluído ${dataBR(i.incluidoEm)}</span>` : ''}${i.substituidoEm ? ` <span class="tag b">substituído ${dataBR(i.substituidoEm)}</span>` : ''}</span>${trav ? '' : `<span class="linha"><button class="btn btn-l" data-a="qtdItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">Qtd</button>${reg ? `<button class="btn btn-l" data-a="substItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">Substituir</button>` : ''}<button class="btn btn-l" data-a="rmItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">${reg ? 'Retirar' : 'Remover'}</button></span>`}</div>`).join('') || '<div class="it mut">Sem itens.</div>'}</div>`).join('')}
       ${trav ? '' : `<div class="linha"><button class="btn btn-o" data-a="addComodo" data-id="${imv.id}">+ Cômodo</button></div>`}`;
@@ -707,6 +745,15 @@ function contratoAntigo(imv, n){
   return `<div class="pilha" style="gap:2px"><h1 style="font-size:30px">${esc(imv.nome)}</h1><p class="mut small">${[imv.endereco, c.proprietario && 'proprietário(a) ' + c.proprietario].filter(Boolean).map(esc).join(' · ')}</p></div>
     <div class="aviso info linha" style="justify-content:space-between;margin:14px 0 6px"><div class="pilha" style="gap:2px"><b>Contrato ${n} · ${inicioContrato(imv, c)} a ${dataBR(c.ate)}</b><span class="small">Encerrado. Só consulta: dá para ver o que mudou e gerar os laudos de novo, mas não dá para lançar vistoria.</span></div><button class="btn btn-o" data-a="ir" data-v="carteira" data-id="${imv.id}">Voltar ao contrato atual</button></div>
     ${ev.map(e => `<div class="tl"><span class="lbl" style="padding-top:3px">${dataBR(e.d)}</span><div class="pilha" style="gap:2px">${e.h}</div></div>`).join('') || '<p class="mut" style="padding:12px 0">Nenhum registro.</p>'}`;
+}
+
+async function quadroModelos(){
+  const mp = await modelosProprios();
+  const linha = (m, proprio) => { const k = contaModelo(m); return `<div class="it"><span>${proprio ? `<b>${esc(m.nome)}</b>` : esc(m.nome)}<br><span class="small mut">${m.comodos.length ? k.c + ' cômodo' + (k.c === 1 ? '' : 's') + ' · ' + k.i + ' ite' + (k.i === 1 ? 'm' : 'ns') : 'sem cômodos'}${proprio ? ' · salvo em ' + dataBR(m.criadoEm) + (m.origem ? ' a partir de ' + esc(m.origem) : '') : ''}</span></span><span class="linha">${proprio ? `<button class="btn btn-l" data-a="ir" data-v="modelo" data-m="${m.id}">Editar</button><button class="btn btn-l" data-a="mdlExcluir" data-m="${m.id}">Excluir</button>` : m.comodos.length ? `<button class="btn btn-l" data-a="ir" data-v="modelo" data-m="${m.id}">Ver itens</button>` : ''}</span></div>`; };
+  return `<div class="card pilha" id="quadro-modelos"><h3>Modelos de inventário</h3><p class="small mut">Ponto de partida para cadastrar imóveis. Mudar um modelo não altera os imóveis já cadastrados.</p>
+    ${mp.length ? '<b style="margin-top:6px">Seus modelos</b>' + mp.map(m => linha(m, true)).join('') : '<p class="small">Você ainda não tem modelos próprios.</p>'}
+    <b style="margin-top:10px">Modelos do app</b>${Object.keys(MODELOS).map(k => linha(modeloDoApp(k), false)).join('')}
+    <p class="small mut" style="margin-top:6px">Para criar um modelo, abra um imóvel, vá na aba Inventário e toque em "Salvar como modelo". Os modelos entram no backup.</p></div>`;
 }
 
 /* ============ Câmera dentro do app ============ */
@@ -746,11 +793,44 @@ document.addEventListener('click', e => { const inp = e.target.closest('label') 
 /* ============ Ações ============ */
 async function salvarImovelAtual(imv){ await DB.put('imoveis', imv); await backupAuto(); }
 const A = {
-  async ir(d){ const p = {}; for (const k of ['id','vid','c','aba','todos','ct']) if (d[k]) p[k] = d[k]; await ir(d.v, p); },
+  async ir(d){ const p = {}; for (const k of ['id','vid','c','aba','todos','ct','m']) if (d[k]) p[k] = d[k]; await ir(d.v, p); },
   async ajustes(){ await ir('ajustes'); },
   async copiar(d){ await copiar(d.t); },
   async papel(d){ await DB.kv('papel', d.v); S.papel = d.v; await ir('inicio'); },
   async trocarPapel(){ if (!confirm('Trocar o papel deste aparelho? Os dados não são apagados.')) return; await DB.kv('papel', null); S.papel = null; await ir('papel'); },
+  mdlAbrirCaixa(){ const c = $('#mdl-caixa'); if (c) { c.classList.remove('hide'); const n = $('#mdl-nome'); n.focus(); n.select(); } },
+  mdlFecharCaixa(){ const c = $('#mdl-caixa'); if (c) c.classList.add('hide'); },
+  async mdlSalvarDoImovel(d){
+    const imv = await DB.get('imoveis', d.id); const nome = $('#mdl-nome').value.trim(); if (!nome) { toast('Dê um nome ao modelo.'); return; }
+    const l = await modelosProprios();
+    if (l.some(m => m.nome.toLowerCase() === nome.toLowerCase()) && !confirm('Já existe um modelo chamado "' + nome + '". Salvar outro com o mesmo nome?')) return;
+    const comodos = imv.comodos.map(c => ({nome: c.nome, itens: c.itens.filter(i => !i.retiradoEm).map(i => ({nome: i.nome, qtd: i.qtd || 1}))})).filter(c => c.itens.length);
+    l.unshift({id: uid(), nome, criadoEm: agora(), origem: imv.nome, comodos}); await gravarModelos(l);
+    toast('Modelo "' + nome + '" salvo. Ele aparece em Cadastrar imóvel e em Ajustes.', 5000); A.mdlFecharCaixa();
+  },
+  async mdlExcluir(d){ const l = await modelosProprios(); const m = l.find(x => x.id === d.m); if (!m) return;
+    if (!confirm('Excluir o modelo "' + m.nome + '"? Os imóveis já cadastrados com ele não mudam.')) return;
+    await gravarModelos(l.filter(x => x.id !== d.m)); toast('Modelo excluído.'); await render(); },
+  mdlLerNome(){ const n = $('#mdl-nome-ed'); if (n && MDL && n.value.trim() !== MDL.nome) { MDL.nome = n.value.trim(); MDL.mexeu = true; } },
+  async mdlNovoCom(){ A.mdlLerNome(); const nome = prompt('Nome do cômodo:'); if (!nome || !nome.trim()) return; MDL.comodos.push({nome: nome.trim(), itens: []}); MDL.mexeu = true; await render(); },
+  async mdlRenCom(d){ A.mdlLerNome(); const c = MDL.comodos[d.i]; const nome = prompt('Novo nome do cômodo:', c.nome); if (!nome || !nome.trim()) return; c.nome = nome.trim(); MDL.mexeu = true; await render(); },
+  async mdlRmCom(d){ A.mdlLerNome(); const c = MDL.comodos[d.i]; if (!confirm('Tirar o cômodo ' + c.nome + (c.itens.length ? ' e os ' + c.itens.length + ' itens dele' : '') + ' do modelo?')) return; MDL.comodos.splice(Number(d.i), 1); MDL.novoEm = -1; MDL.mexeu = true; await render(); },
+  async mdlNovoItem(d){ A.mdlLerNome(); MDL.novoEm = Number(d.i); await render(); const n = $('#mdl-it-nome'); if (n) n.focus(); },
+  async mdlCancelarItem(){ A.mdlLerNome(); MDL.novoEm = -1; await render(); },
+  async mdlIncluirItem(d){ const nome = $('#mdl-it-nome').value.trim(); if (!nome) { toast('Escreva o nome do item.'); return; } const q = Math.max(1, parseInt($('#mdl-it-qtd').value, 10) || 1);
+    A.mdlLerNome(); MDL.comodos[d.i].itens.push({nome, qtd: q}); MDL.novoEm = -1; MDL.mexeu = true; await render(); },
+  async mdlQtd(d){ A.mdlLerNome(); const it = MDL.comodos[d.i].itens[d.j]; const v = prompt('Quantidade de ' + it.nome + ':', it.qtd || 1); if (v === null) return; const q = parseInt(v, 10); if (!(q >= 1)) { toast('Quantidade inválida.'); return; } it.qtd = q; MDL.mexeu = true; await render(); },
+  async mdlRenItem(d){ A.mdlLerNome(); const it = MDL.comodos[d.i].itens[d.j]; const nome = prompt('Novo nome do item:', it.nome); if (!nome || !nome.trim()) return; it.nome = nome.trim(); MDL.mexeu = true; await render(); },
+  async mdlRmItem(d){ A.mdlLerNome(); MDL.comodos[d.i].itens.splice(Number(d.j), 1); MDL.mexeu = true; await render(); },
+  async mdlSalvar(){ A.mdlLerNome(); if (!MDL.nome) { toast('Dê um nome ao modelo.'); return; }
+    const l = await modelosProprios(); const i = l.findIndex(x => x.id === MDL.id); if (i < 0) return;
+    l[i] = {id: MDL.id, nome: MDL.nome, criadoEm: l[i].criadoEm, origem: l[i].origem, alteradoEm: agora(), comodos: MDL.comodos.map(c => ({nome: c.nome, itens: c.itens}))};
+    await gravarModelos(l); MDL = null; toast('Modelo salvo.'); await ir('ajustes', {}); },
+  async mdlDescartar(){ if (MDL && MDL.mexeu && !confirm('Descartar as mudanças deste modelo?')) return; MDL = null; await ir('ajustes', {}); },
+  async mdlSair(){ A.mdlLerNome(); if (MDL && MDL.mexeu && !confirm('Sair sem salvar as mudanças deste modelo?')) return; MDL = null; await ir('ajustes', {}); },
+  async mdlSalvarComo(){ A.mdlLerNome(); const nome = prompt('Nome do novo modelo:', MDL.nome + ' (cópia)'); if (!nome || !nome.trim()) return;
+    const l = await modelosProprios(); const novo = {id: uid(), nome: nome.trim(), criadoEm: agora(), origem: 'modelo ' + MDL.nome.replace(/ \(cópia\)$/, ''), comodos: JSON.parse(JSON.stringify(MDL.comodos.map(c => ({nome: c.nome, itens: c.itens}))))};
+    l.unshift(novo); await gravarModelos(l); MDL = null; toast('Modelo "' + novo.nome + '" criado.'); await ir('modelo', {m: novo.id}); },
   async salvarNovoContrato(d){
     const imv = await DB.get('imoveis', d.id); const n = ctAtual(imv); const enc = encerramentoDe(imv.id, n);
     if (!enc) { toast('O contrato atual ainda não foi encerrado.'); return; }
@@ -765,9 +845,10 @@ const A = {
   },
   async salvarImovel(){
     const nome = $('#f-nome').value.trim(); if (!nome) { toast('Dê um nome ao imóvel.'); return; }
-    const m = MODELOS[$('#f-modelo').value];
+    const v = $('#f-modelo').value; const m = v.startsWith('u:') ? (await modelosProprios()).find(x => x.id === v.slice(2)) : modeloDoApp(v);
+    if (!m) { toast('Modelo não encontrado.'); return; }
     const imv = {id: uid(), nome, endereco: $('#f-end').value.trim(), proprietario: $('#f-prop').value.trim(), contratoDesde: $('#f-desde').value, periodicidade: $('#f-per').value || 'anual', modelo: m.nome, criadoEm: agora(), mudancas: [],
-      comodos: m.comodos.map(([cn, its]) => ({id: uid(), nome: cn, itens: its.map(([n, q]) => ({id: uid(), nome: n, qtd: q}))}))};
+      comodos: m.comodos.map(c => ({id: uid(), nome: c.nome, itens: c.itens.map(i => ({id: uid(), nome: i.nome, qtd: i.qtd || 1}))}))};
     await salvarImovelAtual(imv); toast('Imóvel salvo. Ajuste o inventário.'); await ir('carteira', {id: imv.id, aba: 'inv'});
   },
   async addComodo(d){ const nome = prompt('Nome do cômodo:'); if (!nome) return; const imv = await DB.get('imoveis', d.id); imv.comodos.push({id: uid(), nome: nome.trim(), itens: []}); if (registrarMudancas(imv)) await registrarMudanca(imv, 'comodo', nome.trim(), '', 'Cômodo incluído: ' + nome.trim()); await salvarImovelAtual(imv); await render(); },

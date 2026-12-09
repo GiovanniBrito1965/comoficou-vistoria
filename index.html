@@ -84,6 +84,14 @@ p{margin:0}
 .vazio{padding:28px;text-align:center;color:var(--mut)}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:90vw}
 .hide{display:none!important}
+/* p2-04: faixa de backup, tablet e celular no escritório */
+.faixa{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 20px;font-size:15px}
+.faixa.am{background:#FCEFC7;border-bottom:1px solid #E2C46B;color:#5A4500}
+.faixa.vm{background:#F9D9D3;border-bottom:1px solid #D88C7E;color:#7A1E12}.faixa.vm .btn{background:#7A1E12;border-color:#7A1E12}
+.sel-cel{display:none}.curto{display:none}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer}.chk input{width:22px;height:22px;margin-top:2px;flex:none}
+@media (max-width:1100px){.lado{max-width:260px}}
+@media (max-width:700px){.sel-cel{display:flex;flex-direction:column;gap:6px;padding:14px 16px 0}.layout.com-sel .lado{display:none}.longo{display:none}.curto{display:inline}.faixa{padding:10px 14px}}
 @media (max-width:700px){.princ{padding:16px}.lado{max-width:none;border-right:0;border-bottom:1px solid var(--line)}.tl{grid-template-columns:90px minmax(0,1fr)}.top{padding:8px 14px}}
 @media print{.top,.proto{display:none}}
 .cam{position:fixed;inset:0;background:#000;z-index:30;display:flex;flex-direction:column}
@@ -105,7 +113,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-03';
+const VERSAO_APP = 'p2-04';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -435,15 +443,28 @@ async function restaurar(dados, pegarFoto){
 async function diasSemBackup(){ const u = await DB.kv('ultimoBackup'); if (!u) return null; return Math.floor((Date.now() - new Date(u).getTime()) / 86400000); }
 
 /* ============ Partes de tela ============ */
+// Dias de calendário entre duas datas (0 = hoje).
+const diasCal = iso => { const a = new Date(iso); a.setHours(0,0,0,0); const b = new Date(); b.setHours(0,0,0,0); return Math.round((b - a) / 86400000); };
+// Faixa de backup do escritório sem pasta automática: amarela a partir de 1 dia, vermelha a partir de 3, some no dia do backup.
+async function faixaBackup(ult){
+  const temDados = S.imoveis.length > 0; if (!temDados) return '';
+  const desde = (await DB.kv('escritorioDesde')) || agora();
+  const d = ult ? diasCal(ult) : diasCal(desde);
+  if (ult && d < 1) return '';
+  const vm = d >= 3, quando = ult ? (d === 1 ? 'ontem às ' + new Date(ult).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}) : dataBR(ult)) : '';
+  const txt = vm ? `⚠️ <b>${ult ? d + ' dias sem backup.' : 'Nenhum backup feito ainda.'}</b> Se este aparelho se perder, os dados vão junto.`
+    : `⚠️ ${ult ? 'Último backup: <b>' + quando + '</b>.' : '<b>Você ainda não fez backup.</b>'} Neste aparelho o backup é manual.`;
+  return `<div class="faixa ${vm ? 'vm' : 'am'}" role="status"><span>${txt}</span><button class="btn" data-a="backupZip">Baixar backup agora</button></div>`;
+}
 async function topo(){
   if (S.papel === 'escritorio') {
     const dir = await DB.kv('backupDir'); const ult = await DB.kv('ultimoBackup'); const dias = await diasSemBackup(); let bk;
     const ok = dir && await permissaoPasta(dir, false);
-    if (!temPasta()) bk = `<button class="btn-l btn ${dias == null || dias > 2 ? 'warn' : ''}" data-a="ajustes">${ult ? 'Backup manual: ' + dataBR(ult) : 'Sem backup ainda'}</button>`;
+    if (!temPasta()) bk = '';
     else if (!dir) bk = `<button class="btn btn-o" data-a="ajustes">Escolher pasta de backup</button>`;
     else if (!ok) bk = `<button class="btn btn-o" data-a="reativarBackup">Backup pausado · clique para reativar</button>`;
     else bk = `<span class="small ${dias > 2 ? 'warn' : 'ok'}">Backup automático: ${ult ? dataHoraBR(ult) : 'ainda não feito'}</span>`;
-    return `<header class="top"><div><span class="marca">Vistoria</span><span class="papel">Escritório${temPasta() ? '' : ' · neste aparelho o backup é manual'}</span></div><div class="linha">${bk}<button class="btn btn-o" data-a="ir" data-v="receber">Receber devolução</button><button class="btn-l btn" data-a="ajustes" aria-label="Ajustes">Ajustes</button></div></header>`;
+    return `${temPasta() ? '' : await faixaBackup(ult)}<header class="top"><div><span class="marca">Vistoria</span><span class="papel longo">Escritório</span></div><div class="linha">${bk}<button class="btn btn-o" data-a="ir" data-v="receber"><span class="longo">Receber devolução</span><span class="curto">Devolução</span></button><button class="btn-l btn" data-a="ajustes" aria-label="Ajustes">Ajustes</button></div></header>`;
   }
   return `<header class="top"><div><span class="marca">Vistoria</span><span class="papel">Campo</span></div><button class="btn-l btn" data-a="ajustes">Ajustes</button></header>`;
 }
@@ -452,6 +473,20 @@ const voltar = (v, txt='Voltar', extra='') => `<button class="btn btn-l" style="
 /* ============ Telas ============ */
 const VIEWS = {
   async inicio(){ return S.papel === 'escritorio' ? VIEWS.carteira({}) : S.papel === 'campo' ? VIEWS.campo({}) : VIEWS.papel({}); },
+
+  async avisoEscritorio(){
+    return `<div class="estreito pilha" style="padding-top:22px">
+      <h1 style="font-size:26px">Escritório neste aparelho?</h1>
+      <div class="aviso pilha" style="gap:6px;border-color:#D88C7E;background:#FBE7E3"><b>Neste aparelho o backup não é automático.</b><span class="small">No computador, com Chrome ou Edge, o app grava sozinho uma cópia numa pasta. Aqui não dá: tudo fica guardado só neste aparelho até você baixar o backup.</span></div>
+      <p><b>O que pode acontecer sem backup</b></p>
+      <ul class="small" style="margin:0 0 0 18px;line-height:1.5"><li>Perder, quebrar ou trocar o aparelho apaga os imóveis, inventários, vistorias e fotos.</li><li>Limpar os dados do navegador ou desinstalar o app também apaga.</li><li>No iPhone e no iPad, acredito que o sistema pode apagar dados de sites pouco usados depois de algumas semanas sem abrir.</li></ul>
+      <p><b>Como fica o uso aqui</b></p>
+      <ul class="small" style="margin:0 0 0 18px;line-height:1.5"><li>Uma faixa no topo lembra o backup <b>todo dia</b> e fica vermelha depois de 3 dias.</li><li>O backup é um arquivo .zip. Guarde no iCloud Drive, Google Drive ou mande para o computador.</li></ul>
+      <label class="chk card"><input type="checkbox" id="aviso-ok"><span>Entendi que neste aparelho preciso baixar o backup todos os dias e guardar fora dele.</span></label>
+      <button class="btn" data-a="papelEscritorioAssim">Usar como escritório mesmo assim</button>
+      <button class="btn btn-o" data-a="papel" data-v="campo">Voltar e escolher Campo</button>
+      <button class="btn btn-l" data-a="ir" data-v="papel">‹ Voltar</button></div>`;
+  },
 
   async papel(){
     return `<div class="estreito pilha" style="padding-top:28px">
@@ -473,7 +508,8 @@ const VIEWS = {
     const sel = S.imoveis.find(i => i.id === (p.id || S.p.id)) || S.imoveis[0];
     const lista = S.imoveis.map(i => { const vc = emCampo(i.id); const st = vc ? (vc.status === 'em_campo' ? `<span class="small warn">${esc(nomeTipo(vc))} em campo</span>` : `<span class="small warn">Devolução recebida, a conferir</span>`) : entradaConcluida(i.id) ? (sp => `<span class="small ${sp ? sp.cls : 'ok'}">${esc(sp ? sp.txt : 'Em dia')}</span>`)(situacaoPeriodica(i)) : `<span class="small mut">Aguardando vistoria de entrada</span>`;
       return `<button class="imv ${sel && sel.id === i.id ? 'sel' : ''}" data-a="ir" data-v="carteira" data-id="${i.id}"><span style="font-weight:600">${esc(i.nome)}</span>${st}</button>`; }).join('');
-    return `${await topo()}<div class="layout"><nav class="lado" aria-label="Imóveis"><h2>Imóveis administrados</h2><p class="small mut" style="margin-bottom:8px">${S.imoveis.length} imóve${S.imoveis.length === 1 ? 'l' : 'is'}</p>${lista || '<p class="mut small">Nenhum imóvel ainda.</p>'}<button class="btn btn-o" style="margin-top:10px" data-a="ir" data-v="novoImovel">Cadastrar imóvel</button></nav>
+    const selCel = sel && !p.lista ? `<div class="sel-cel"><label class="campo">Imóvel<select data-c="trocarImovel" style="font-weight:600">${S.imoveis.map(i => `<option value="${i.id}" ${i.id === sel.id ? 'selected' : ''}>${esc(i.nome)}</option>`).join('')}</select></label><div class="linha"><button class="btn btn-l" data-a="ir" data-v="carteira" data-id="${sel.id}" data-lista="1">Ver todos os imóveis (${S.imoveis.length})</button><button class="btn btn-l" data-a="ir" data-v="novoImovel">+ Cadastrar</button></div></div>` : '';
+    return `${await topo()}${selCel}<div class="layout ${selCel ? 'com-sel' : ''}"><nav class="lado" aria-label="Imóveis"><h2>Imóveis administrados</h2><p class="small mut" style="margin-bottom:8px">${S.imoveis.length} imóve${S.imoveis.length === 1 ? 'l' : 'is'}</p>${lista || '<p class="mut small">Nenhum imóvel ainda.</p>'}<button class="btn btn-o" style="margin-top:10px" data-a="ir" data-v="novoImovel">Cadastrar imóvel</button></nav>
       <main class="princ">${sel ? await detalheImovel(sel, p.aba || 'linha', p.ct ? Number(p.ct) : 0) : '<div class="vazio"><h2>Comece cadastrando um imóvel</h2><p>O inventário nasce de um modelo e você ajusta ao imóvel.</p></div>'}</main></div>`;
   },
 
@@ -793,10 +829,12 @@ document.addEventListener('click', e => { const inp = e.target.closest('label') 
 /* ============ Ações ============ */
 async function salvarImovelAtual(imv){ await DB.put('imoveis', imv); await backupAuto(); }
 const A = {
-  async ir(d){ const p = {}; for (const k of ['id','vid','c','aba','todos','ct','m']) if (d[k]) p[k] = d[k]; await ir(d.v, p); },
+  async ir(d){ const p = {}; for (const k of ['id','vid','c','aba','todos','ct','m','lista']) if (d[k]) p[k] = d[k]; await ir(d.v, p); },
   async ajustes(){ await ir('ajustes'); },
   async copiar(d){ await copiar(d.t); },
-  async papel(d){ await DB.kv('papel', d.v); S.papel = d.v; await ir('inicio'); },
+  async papel(d){ if (d.v === 'escritorio' && !temPasta() && !d.ok) { await ir('avisoEscritorio'); return; }
+    await DB.kv('papel', d.v); S.papel = d.v; if (d.v === 'escritorio' && !(await DB.kv('escritorioDesde'))) await DB.kv('escritorioDesde', agora()); await ir('inicio'); },
+  async papelEscritorioAssim(){ if (!$('#aviso-ok').checked) { toast('Marque a caixa "Entendi…" para continuar.'); return; } await A.papel({v: 'escritorio', ok: '1'}); },
   async trocarPapel(){ if (!confirm('Trocar o papel deste aparelho? Os dados não são apagados.')) return; await DB.kv('papel', null); S.papel = null; await ir('papel'); },
   mdlAbrirCaixa(){ const c = $('#mdl-caixa'); if (c) { c.classList.remove('hide'); const n = $('#mdl-nome'); n.focus(); n.select(); } },
   mdlFecharCaixa(){ const c = $('#mdl-caixa'); if (c) c.classList.add('hide'); },
@@ -954,6 +992,7 @@ const A = {
 /* ============ Entradas (mudanças em campos e arquivos) ============ */
 const C = {
   async periodo(d, el){ await A.periodo(d, el); },
+  async trocarImovel(d, el){ await ir('carteira', {id: el.value}); },
   async qtd(d, el){ const t = await DB.get('tarefas', d.id); if (t.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const r = t.res[d.item] = t.res[d.item] || {}; r.q = Math.max(0, parseInt(el.value, 10) || 0); await DB.put('tarefas', t); },
   async obs(d, el){ const t = await DB.get('tarefas', d.id); if (t.status !== 'aberta') { toast('Vistoria devolvida. Use Reabrir para corrigir.'); await render(); return; } const r = t.res[d.item] = t.res[d.item] || {}; r.o = el.value.trim(); await DB.put('tarefas', t); },
   async foto(d, el){

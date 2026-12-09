@@ -89,6 +89,8 @@ p{margin:0}
 .faixa.am{background:#FCEFC7;border-bottom:1px solid #E2C46B;color:#5A4500}
 .faixa.vm{background:#F9D9D3;border-bottom:1px solid #D88C7E;color:#7A1E12}.faixa.vm .btn{background:#7A1E12;border-color:#7A1E12}
 .sel-cel{display:none}.curto{display:none}
+.sig{position:relative;border:1px solid var(--line);border-radius:8px;background:#fff;height:160px;touch-action:none}.sig canvas{position:absolute;inset:0;width:100%;height:100%}
+.sig .ln{position:absolute;left:16px;right:16px;bottom:34px;border-bottom:1px solid #9AA3AE;pointer-events:none}.sig .hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12px;color:var(--mut);pointer-events:none}
 .chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer}.chk input{width:22px;height:22px;margin-top:2px;flex:none}
 @media (max-width:1100px){.lado{max-width:260px}}
 @media (max-width:700px){.sel-cel{display:flex;flex-direction:column;gap:6px;padding:14px 16px 0}.layout.com-sel .lado{display:none}.longo{display:none}.curto{display:inline}.faixa{padding:10px 14px}}
@@ -113,7 +115,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-04';
+const VERSAO_APP = 'p2-05';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -329,7 +331,7 @@ async function medir(oque, b, extra){ await DB.put('medicoes', {id: uid(), quand
 const S = { papel: null, view: null, p: {}, imoveis: [], vistorias: [], tarefas: [] };
 async function recarregar(){ S.imoveis = (await DB.all('imoveis')).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')); S.vistorias = await DB.all('vistorias'); S.tarefas = (await DB.all('tarefas')).sort((a,b)=>(b.abertaEm||'').localeCompare(a.abertaEm||'')); }
 async function ir(view, p = {}){ const mesma = S.view === view && JSON.stringify(p) === JSON.stringify(S.p); const y = window.scrollY; S.view = view; S.p = p; await render(); window.scrollTo(0, mesma ? y : 0); lembrarTela(); }
-async function render(){ await recarregar(); const v = VIEWS[S.view] || VIEWS.inicio; $('#app').innerHTML = await v(S.p); hidratarFotos(); }
+async function render(){ await recarregar(); const v = VIEWS[S.view] || VIEWS.inicio; $('#app').innerHTML = await v(S.p); hidratarFotos(); iniciarAssinatura(); }
 
 /* ============ Regras de negócio ============ */
 const itensAtivos = imv => imv.comodos.flatMap(c => c.itens.filter(i => !i.retiradoEm).map(i => ({c, i})));
@@ -722,11 +724,43 @@ const VIEWS = {
       <h1>Finalizar e devolver</h1>
       <div class="card pilha"><p><b>${pr.feitos} de ${pr.total}</b> itens conferidos · <b>${pr.fotos}</b> fotos · <b>${t.sug.length}</b> sugest${t.sug.length === 1 ? 'ão' : 'ões'}</p>
         ${pr.feitos < pr.total ? `<p class="warn small">Faltam ${pr.total - pr.feitos} itens. Eles vão aparecer como "não conferidos" no laudo.</p>` : '<p class="ok small">Todos os itens conferidos.</p>'}</div>
-      <div class="aviso info small">O app monta um arquivo .zip com os dados e as fotos. Mande ao escritório pelo WhatsApp (como documento) ou por e-mail. A vistoria continua neste aparelho até o escritório mandar o recibo.</div>
+      ${await (async () => { const ok = await assinaturaValida(t); const mudou = t.ass && !ok;
+        return `<h2 style="font-size:20px;margin-top:6px">Sua assinatura</h2>
+        ${mudou ? '<div class="aviso small">Você mudou a vistoria depois de assinar. Assine de novo.</div>' : ''}
+        <label class="campo">Seu nome completo<input id="ass-nome" value="${esc((t.ass && t.ass.nome) || t.p.quem || '')}" autocomplete="name"></label>
+        <label class="chk card"><input type="checkbox" id="ass-ok" ${ok ? 'checked' : ''}><span>${esc(declaracao(t)).replace(esc(t.p.imovel.nome), '<b>' + esc(t.p.imovel.nome) + '</b>')}</span></label>
+        <div><div class="linha" style="justify-content:space-between;margin-bottom:6px"><span class="small mut">Assine com o dedo</span><button class="btn btn-l" data-a="assLimpar">Limpar</button></div>
+        <div class="sig"><canvas id="ass-canvas" ${ok ? `data-png="${t.ass.png}"` : ''}></canvas><div class="ln"></div><div class="hint" id="ass-hint">Assine aqui</div></div></div>`; })()}
+      <div class="aviso info small">O app monta um arquivo .zip com os dados, as fotos e a sua assinatura. Mande ao escritório pelo WhatsApp (como documento) ou por e-mail. A vistoria continua neste aparelho até o escritório mandar o recibo.</div>
       <button class="btn" data-a="gerarDevolucao" data-id="${t.id}">Gerar e enviar o pacote</button>
       ${t.devolucaoBytes ? `<p class="small mut">Último pacote: ${bytes(t.devolucaoBytes)} · código ${esc(t.codigo)}</p>` : ''}</div>`;
   }
 };
+
+/* ============ Assinatura do vistoriador (p2-05) ============ */
+// A assinatura guarda uma impressão dos resultados: se o vistoriador mudar algo depois de assinar, ela deixa de valer.
+async function impressaoTarefa(t){ return (await sha256hex(new TextEncoder().encode(JSON.stringify({r: t.res, s: t.sug})))).slice(0, 16); }
+async function assinaturaValida(t){ return !!(t.ass && t.ass.png && t.ass.ref === await impressaoTarefa(t)); }
+const declaracao = t => `Declaro que vistoriei o ${t.p.imovel.nome} em ${dataBR(agora())} e que as informações e fotos desta vistoria mostram o estado em que encontrei o imóvel.`;
+let ASS = {tracos: 0};
+function iniciarAssinatura(){
+  const cv = $('#ass-canvas'); if (!cv) return; const box = cv.parentElement; const k = window.devicePixelRatio || 1;
+  cv.width = box.clientWidth * k; cv.height = box.clientHeight * k; const g = cv.getContext('2d'); g.scale(k, k); g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#1F2A37';
+  ASS = {tracos: 0, cv};
+  if (cv.dataset.png) { const im = new Image(); im.onload = () => g.drawImage(im, 0, 0, box.clientWidth, box.clientHeight); im.src = cv.dataset.png; ASS.tracos = 1; const h = $('#ass-hint'); if (h) h.textContent = 'Assinado'; }
+  let ant = null; const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); ant = pos(e); g.beginPath(); g.moveTo(ant[0], ant[1]); g.lineTo(ant[0] + 0.1, ant[1] + 0.1); g.stroke(); });
+  cv.addEventListener('pointermove', e => { if (!ant) return; const p = pos(e); g.beginPath(); g.moveTo(ant[0], ant[1]); g.lineTo(p[0], p[1]); g.stroke(); ant = p; });
+  const fim = () => { if (ant) { ASS.tracos++; const h = $('#ass-hint'); if (h) h.textContent = 'Assinado'; } ant = null; };
+  cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim);
+}
+function assinaturaPNG(){ const cv = ASS.cv; if (!cv || !ASS.tracos) return null;
+  // recorta só o traço (com margem) e reduz para no máximo 600 px de largura, fundo transparente
+  const g = cv.getContext('2d'), d = g.getImageData(0, 0, cv.width, cv.height).data; let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null; const mg = 8; x0 = Math.max(0, x0 - mg); y0 = Math.max(0, y0 - mg); x1 = Math.min(cv.width - 1, x1 + mg); y1 = Math.min(cv.height - 1, y1 + mg);
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, k = Math.min(1, 600 / cw); const o = document.createElement('canvas'); o.width = Math.round(cw * k); o.height = Math.round(ch * k);
+  o.getContext('2d').drawImage(cv, x0, y0, cw, ch, 0, 0, o.width, o.height); return o.toDataURL('image/png'); }
 
 function progresso(t){ let total = 0, feitos = 0, fotos = 0; for (const c of t.p.comodos) for (const i of c.itens) { total++; const r = t.res[i.id]; if (r && r.e) feitos++; if (r && r.f) fotos += r.f.length; } for (const s of t.sug) fotos += (s.f || []).length; return {total, feitos, fotos}; }
 
@@ -970,13 +1004,24 @@ const A = {
   async colarLink(){ const t = ($('#colar-msg') || {}).value || ''; const m = t.replace(/\s+/g, '').match(/[#&?]v=([A-Za-z0-9_-]+(?:\.[0-9a-z]+)?)/); if (!m) { toast('Não achei o link da vistoria no texto colado.', 5000); return; } await receberTarefa(m[1]); },
   async reabrir(d){ if (!confirm('Reabrir para corrigir? Depois gere e envie o pacote de novo; o anterior deixa de valer.')) return; const t = await DB.get('tarefas', d.id); t.status = 'aberta'; await DB.put('tarefas', t); await render(); },
   async apagarSug(d){ const t = await DB.get('tarefas', d.id); t.sug = t.sug.filter(s => s.id !== d.sid); await DB.put('tarefas', t); await render(); },
+  assLimpar(){ const cv = ASS.cv; if (!cv) return; cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); delete cv.dataset.png; ASS.tracos = 0; const h = $('#ass-hint'); if (h) h.textContent = 'Assine aqui'; },
   async gerarDevolucao(d){
-    const t = await DB.get('tarefas', d.id); toast('Montando o pacote…', 8000);
+    const t = await DB.get('tarefas', d.id);
+    if ($('#ass-canvas')) {
+      const nome = $('#ass-nome').value.trim(); const falta = [];
+      if (nome.split(/\s+/).filter(Boolean).length < 2) falta.push('seu nome completo');
+      if (!$('#ass-ok').checked) falta.push('marcar a declaração');
+      if (!ASS.tracos) falta.push('assinar com o dedo');
+      if (falta.length) { toast('Falta ' + falta.join(', ') + '.', 5000); return; }
+      t.ass = {nome, png: assinaturaPNG() || (t.ass && t.ass.png), em: agora(), decl: declaracao(t), ref: await impressaoTarefa(t)};
+      await DB.put('tarefas', t);
+    }
+    toast('Montando o pacote…', 8000);
     const arqs = []; const fotos = {};
     const addFoto = async fid => { const f = await DB.get('fotos', fid); if (!f) return; const nome = 'fotos/' + fid + '.jpg'; arqs.push({nome, dados: new Uint8Array(await f.blob.arrayBuffer())}); fotos[fid] = {nome, w: f.w, h: f.h, em: f.tiradaEm || f.criadaEm, fd: f.fonteData || ''}; };
     for (const r of Object.values(t.res)) for (const fid of r.f || []) await addFoto(fid);
     for (const s of t.sug) for (const fid of s.f || []) await addFoto(fid);
-    const man = {tipo: 'devolucao', v: 1, vistoriaId: t.id, geradoEm: agora(), app: VERSAO_APP, resultados: t.res, sugestoes: t.sug, fotos, aparelho: navigator.userAgent.slice(0, 120)};
+    const man = {tipo: 'devolucao', v: 1, vistoriaId: t.id, geradoEm: agora(), app: VERSAO_APP, resultados: t.res, sugestoes: t.sug, fotos, assinatura: t.ass ? {nome: t.ass.nome, png: t.ass.png, em: t.ass.em, decl: t.ass.decl} : null, aparelho: navigator.userAgent.slice(0, 120)};
     const manU8 = new TextEncoder().encode(JSON.stringify(man));
     arqs.unshift({nome: 'manifesto.json', dados: manU8});
     const z = zipar(arqs); const codigo = (await sha256hex(manU8)).slice(0, 10);
@@ -1021,6 +1066,7 @@ const C = {
       if (v.status === 'recebida' && !confirm('Esta devolução já foi recebida. Substituir pela nova?')) return;
       let nf = 0;
       for (const [fid, info] of Object.entries(man.fotos || {})) { const u8 = m.get(info.nome); if (!u8) throw new Error('Pacote incompleto: falta ' + info.nome + '.'); await DB.put('fotos', {id: fid, blob: new Blob([u8], {type: 'image/jpeg'}), w: info.w, h: info.h, origem: 'campo', vistoriaId: v.id, criadaEm: agora(), tiradaEm: info.em || null, fonteData: info.fd || ''}); nf++; }
+      v.assinatura = man.assinatura && man.assinatura.png && /^data:image\/png;base64,/.test(man.assinatura.png) ? man.assinatura : null;
       v.resultados = man.resultados || {}; v.sugestoes = (man.sugestoes || []).map(s => Object.assign({}, s, {decisao: null}));
       v.status = 'recebida'; v.recebidaEm = agora(); v.codigo = (await sha256hex(manU8)).slice(0, 10);
       let total = 0, feitos = 0; for (const c of v.comodos) for (const i of c.itens) { total++; if (v.resultados[i.id] && v.resultados[i.id].e) feitos++; }
@@ -1085,7 +1131,7 @@ async function gerarLaudo(vid){
   fonte(24, 'serif'); cor(ink); doc.text('Laudo de ' + tipoNome.toLowerCase(), M, y); y += 8;
   fonte(11.5, 'n'); cor(mut); for (const l of doc.splitTextToSize(imv.nome + (imv.endereco ? ' - ' + imv.endereco : ''), L)) { doc.text(l, M, y); y += 5.2; }
   y += 4;
-  const dados = [['Imóvel', imv.nome], ['Proprietário(a)', propLaudo || '-'], ['Vistoria feita por', v.vistoriador || '-'], ['Enviada em', dataHoraBR(v.enviadaEm)], ['Devolvida em', dataHoraBR(v.recebidaEm) || '-'],
+  const dados = [['Imóvel', imv.nome], ['Proprietário(a)', propLaudo || '-'], ['Vistoria feita por', v.assinatura ? v.assinatura.nome + ' (assinada)' : (v.vistoriador || '-')], ['Enviada em', dataHoraBR(v.enviadaEm)], ['Devolvida em', dataHoraBR(v.recebidaEm) || '-'],
     ['Comparação', ref ? 'com a ' + nomeTipo(ref).toLowerCase() + ' de ' + dataBR(ref.criadaEm) : 'primeiro registro do imóvel, sem comparação'], ['Situação', v.status === 'concluida' ? 'concluída em ' + dataBR(v.concluidaEm) : 'em conferência'], ['Código', v.id.toUpperCase()]];
   doc.setDrawColor(linha[0], linha[1], linha[2]);
   for (const [k, val] of dados) { rotulo(k, M, y + 4.6); fonte(11, 'n'); cor(ink); doc.text(doc.splitTextToSize(val, L - 58)[0], M + 58, y + 4.8); y += 7.2; doc.line(M, y, W - M, y); }
@@ -1162,11 +1208,18 @@ async function gerarLaudo(vid){
   /* ---------- assinaturas ---------- */
   ambAtual = null; nova(); num++;
   fonte(16, 'serif'); cor(acc); doc.text(num + '. De acordo', M, y); y += 8;
-  fonte(10, 'n'); cor(ink); doc.text(doc.splitTextToSize('As partes conferiram este laudo e estão de acordo com o estado registrado.', L), M, y); y += 26;
+  fonte(10, 'n'); cor(ink); doc.text(doc.splitTextToSize('As partes conferiram este laudo e estão de acordo com o estado registrado.', L), M, y); y += 8;
+  if (v.assinatura) { const a = v.assinatura; const dl = doc.splitTextToSize('"' + P(a.decl || '') + '"', L - 12); const hb = 55 + dl.length * 4.4;
+    doc.setDrawColor(200, 194, 181); doc.roundedRect(M, y, L, hb, 2, 2); fonte(8.5, 'b'); cor(mut); doc.text('VISTORIA REALIZADA POR', M + 6, y + 8);
+    try { const ip = doc.getImageProperties(a.png); let hh = 20, ww = ip.width * hh / ip.height; if (ww > 80) { ww = 80; hh = ip.height * ww / ip.width; } doc.addImage(a.png, 'PNG', M + 6, y + 11, ww, hh); } catch(e){}
+    doc.setDrawColor(31,42,55); doc.line(M + 6, y + 35, M + 86, y + 35); fonte(10.5, 'b'); cor(ink); doc.text(P(a.nome), M + 6, y + 41);
+    fonte(8.5, 'n'); cor(mut); doc.text('Vistoriador(a) · assinado na tela do celular em ' + dataHoraBR(a.em), M + 6, y + 46);
+    fonte(9.5, 'n'); cor(ink); doc.text(dl, M + 6, y + 53); y += hb + 22; }
+  else y += 18;
   doc.setDrawColor(31,42,55);
   for (const [j, nome, papel] of [[0, emp.nome || 'Administradora', 'Administradora'], [1, propLaudo || 'Proprietário(a)', 'Proprietário(a)']]) { const x = M + j * (L/2 + 6); doc.line(x, y, x + L/2 - 6, y); fonte(10, 'b'); cor(ink); doc.text(doc.splitTextToSize(nome, L/2 - 6)[0], x, y + 5); fonte(8.5, 'n'); cor(mut); doc.text(papel, x, y + 9.5); }
   y += 22; fonte(8.5, 'n'); cor(mut);
-  doc.text(doc.splitTextToSize('Fotos com a data e a hora em que foram tiradas: pela câmera do app, a hora do disparo; da galeria do celular, a data gravada pela câmera. Quando essa informação não existe, aparece "data do arquivo". Assinaturas manuais; o laudo não tem certificado digital.', L), M, y);
+  doc.text(doc.splitTextToSize('Fotos com a data e a hora em que foram tiradas: pela câmera do app, a hora do disparo; da galeria do celular, a data gravada pela câmera. Quando essa informação não existe, aparece "data do arquivo". ' + (v.assinatura ? 'A assinatura do vistoriador foi feita na tela do celular dele e não é assinatura com certificado digital. Administradora e proprietário(a) assinam à mão.' : 'Assinaturas manuais; o laudo não tem certificado digital.'), L), M, y);
 
   /* ---------- cabeçalho e rodapé em todas as páginas ---------- */
   const np = doc.getNumberOfPages();

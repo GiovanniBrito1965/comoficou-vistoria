@@ -119,7 +119,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-11';
+const VERSAO_APP = 'p2-12';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -142,8 +142,25 @@ const MODELOS = {
     ['Área de serviço',[['Máquina de lavar',1],['Tanque',1],['Varal',1],['Ferro de passar',1],['Tábua de passar',1],['Vassoura',1],['Rodo',1],['Balde',1]]],
     ['Geral',[['Porta de entrada e fechadura',1],['Chaves',3],['Interfone',1],['Paredes e pintura',1],['Piso',1],['Janelas',1]]]
   ]},
+  studio: {nome:'Studio mobiliado (temporada)', comodos:[
+    ['Ambiente integrado (sala e quarto)',[['Cama de casal',1],['Colchão de casal',1],['Travesseiros',2],['Jogo de cama de casal',2],['Edredom ou manta',1],['Sofá ou sofá-cama',1],['Smart TV',1],['Controle remoto da TV',1],['Ar-condicionado',1],['Controle do ar-condicionado',1],['Cortina ou blackout',1],['Mesa',1],['Cadeiras',2],['Guarda-roupa ou arara',1],['Cabides',10],['Espelho',1],['Luminária',1]]],
+    ['Cozinha (kitchenette)',[['Frigobar ou geladeira',1],['Cooktop',1],['Micro-ondas',1],['Cafeteira',1],['Chaleira elétrica',1],['Panelas',2],['Frigideira',1],['Pratos',4],['Copos',4],['Xícaras',4],['Taças',2],['Talheres (peças)',16],['Facas de cozinha',2],['Tábua de corte',1],['Escorredor de louça',1],['Panos de prato',2],['Lixeira',1],['Pia e torneira',1],['Armários',1]]],
+    ['Banheiro',[['Vaso sanitário',1],['Pia e gabinete',1],['Espelho',1],['Box',1],['Chuveiro',1],['Toalhas de banho',2],['Toalhas de rosto',2],['Tapete de banheiro',1],['Secador de cabelo',1],['Lixeira',1]]],
+    ['Geral',[['Porta de entrada e fechadura',1],['Chaves ou cartões',2],['Roteador de wi-fi',1],['Interfone',1],['Janelas',1],['Tomadas e interruptores',1],['Ferro de passar',1],['Tábua de passar',1],['Vassoura e pá',1],['Rodo',1]]]
+  ]},
   zero: {nome:'Começar do zero', comodos:[]}
 };
+/* Piso, paredes e teto em cada cômodo (p2-12). O cômodo Geral não recebe; no cadastro, Piso e Paredes saem do Geral para não repetir. */
+const ESTRUTURA = ['Piso', 'Paredes e pintura', 'Teto ou forro'];
+const normNome = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const ehGeral = c => normNome(c.nome) === 'geral';
+const faltaEstrutura = c => ehGeral(c) ? [] : ESTRUTURA.filter(e => !c.itens.some(i => !i.retiradoEm && (normNome(i.nome) === normNome(e) || (normNome(e) === 'paredes e pintura' && normNome(i.nome) === 'paredes'))));
+function comEstrutura(comodos){
+  let mexeu = false;
+  for (const c of comodos) for (const e of faltaEstrutura(c)) { c.itens.push({id: uid(), nome: e, qtd: 1}); mexeu = true; }
+  if (mexeu) for (const g of comodos.filter(ehGeral)) g.itens = g.itens.filter(i => !['piso', 'paredes e pintura', 'paredes'].includes(normNome(i.nome)));
+  return comodos;
+}
 
 /* ============ Modelos próprios (kv 'modelos') ============ */
 // Um modelo guarda só cômodos e itens com quantidade: {id, nome, criadoEm, origem, comodos:[{nome, itens:[{nome, qtd}]}]}
@@ -199,7 +216,7 @@ const DB = {
   }); },
   req(store, modo, fn){ return new Promise((ok, erro) => { const tx = this.db.transaction(store, modo); const r = fn(tx.objectStore(store)); tx.oncomplete = () => ok(r && r.result); tx.onerror = () => erro(tx.error); tx.onabort = () => erro(tx.error); }); },
   get(s, k){ return this.req(s, 'readonly', o => o.get(k)); },
-  put(s, v){ return this.req(s, 'readwrite', o => o.put(v)); },
+  put(s, v){ if (s === 'tarefas' && v && v.status === 'aberta' && !v.iniciadaEm && (Object.keys(v.res || {}).length || v.local)) v.iniciadaEm = agora(); return this.req(s, 'readwrite', o => o.put(v)); },
   del(s, k){ return this.req(s, 'readwrite', o => o.delete(k)); },
   all(s){ return this.req(s, 'readonly', o => o.getAll()); },
   keys(s){ return this.req(s, 'readonly', o => o.getAllKeys()); },
@@ -540,6 +557,7 @@ const VIEWS = {
       <h2 style="margin-top:8px">Ponto de partida do inventário</h2>
       <label class="campo">Modelo<select id="f-modelo">${await (async () => { const mp = await modelosProprios(); const op = (v, m) => `<option value="${v}">${esc(m.nome)}${m.comodos.length ? ' · ' + contaModelo(m).i + ' itens' : ''}</option>`;
         return (mp.length ? `<optgroup label="Seus modelos">${mp.map(m => op('u:' + m.id, m)).join('')}</optgroup><optgroup label="Modelos do app">` : '') + Object.keys(MODELOS).map(k => op(k, modeloDoApp(k))).join('') + (mp.length ? '</optgroup>' : ''); })()}</select></label>
+      <label class="linha card" style="gap:10px;align-items:flex-start"><input type="checkbox" id="f-estr" checked style="width:22px;height:22px;flex:none;margin-top:2px"><span><b>Piso, paredes e teto em cada cômodo</b><br><span class="small mut">Entram 3 itens de estrutura no fim de cada cômodo (Piso, Paredes e pintura, Teto ou forro). "Piso" e "Paredes" saem do cômodo Geral para não repetir.</span></span></label>
       <p class="small mut">Depois de salvar, você tira o que não existe e inclui o que é específico deste imóvel na aba Inventário.</p>
       <div><button class="btn" data-a="salvarImovel">Salvar imóvel</button></div></div></div>`;
   },
@@ -611,6 +629,7 @@ const VIEWS = {
       <h1>Receber devolução</h1>
       ${rec ? `<ol class="pilha" style="padding:0;list-style:none">
         <li class="card"><span class="lbl ok">1 · Conferido</span><p><b>${rec.entregaDireta ? 'Entregue direto' : 'Pacote completo'}</b> · ${esc(imv.nome)} · ${esc(nomeTipo(rec))}</p><p class="small mut">${rec.medidas.itensConferidos} de ${rec.medidas.itensTotal} itens conferidos · ${rec.medidas.fotosDevolucao} fotos · ${rec.sugestoes.length} sugest${rec.sugestoes.length === 1 ? 'ão' : 'ões'} · ${bytes(rec.medidas.devolucao)}</p></li>
+        ${rec.local ? `<li class="card"><span class="lbl ok">Localização</span><p class="small">${esc(textoLocal(rec.local))} · <a href="${mapaURL(rec.local)}" target="_blank" rel="noopener">ver no mapa</a></p><p class="small mut">Serve como registro, não como prova de presença no local.</p></li>` : ''}
         <li class="card"><span class="lbl ok">2 · Gravado</span><p><b>No arquivo central</b>${(await DB.kv('backupDir')) ? ' e no backup' : ''}</p></li>
         ${rec.entregaDireta ? '<li class="card"><span class="lbl ok">3 · Entregue neste aparelho</span><p class="small mut">A vistoria foi feita e entregue aqui mesmo. Não precisa de recibo: ela já saiu da lista do campo.</p></li>' : `<li class="card pilha"><span class="lbl" style="color:var(--acc)">3 · Recibo para o vistoriador</span><p class="small mut">Só depois de abrir este recibo o celular do vistoriador apaga a vistoria. Código: <b>${esc(rec.codigo)}</b></p>
           <div class="linha"><button class="btn" data-a="copiarRecibo" data-id="${rec.id}">Copiar mensagem com o recibo</button><button class="btn btn-o" data-a="copiar" data-t="${esc(recibo)}">Copiar só o link</button></div></li>`}</ol>
@@ -808,6 +827,8 @@ const VIEWS = {
       <div class="card pilha"><h3>Laudo e envio ao proprietário</h3><p class="small mut">A última página do laudo traz a assinatura do vistoriador e um quadro de ciência com o prazo para o proprietário se manifestar. O prazo também vai na mensagem de envio.</p>
         <div class="linha" style="flex-wrap:wrap;align-items:flex-end"><label class="campo" style="max-width:260px">Prazo para manifestação (dias corridos)<input id="lc-prazo" type="number" min="1" value="${lcfg.prazo}"></label><label class="campo" style="max-width:300px">Prazo para a administradora responder (dias corridos)<input id="lc-resp" type="number" min="1" value="${lcfg.prazoResp}"></label></div>
         <label class="campo">Texto da ciência (use {prazo} para o número de dias)<textarea id="lc-texto" rows="3" placeholder="${esc(CIENCIA_PADRAO)}">${esc(lcfg.texto)}</textarea></label>
+        <label class="linha" style="gap:8px;align-items:flex-start"><input type="checkbox" id="lc-resumo" ${lcfg.resumo ? 'checked' : ''} style="width:20px;height:20px;flex:none"><span>Quadro de resumo na 1ª página do laudo<br><span class="small mut">As caixas com itens, iguais, pioraram e faltando. Desligado, a 1ª página fica só com a tabela de dados; as diferenças continuam em cada item.</span></span></label>
+        <label class="linha" style="gap:8px;align-items:flex-start"><input type="checkbox" id="lc-local" ${lcfg.local ? 'checked' : ''} style="width:20px;height:20px;flex:none"><span>Oferecer ao vistoriador o registro de localização<br><span class="small mut">Ele decide se registra. Vale para as vistorias enviadas a partir de agora.</span></span></label>
         <label class="linha" style="gap:8px"><input type="checkbox" id="lc-linhas" ${lcfg.linhas ? 'checked' : ''} style="width:20px;height:20px"> Incluir linhas em branco para assinar à mão (administradora e proprietário)</label><p class="small mut">Para assinar na tela ou anexar um PDF assinado (gov.br, outra plataforma ou papel), use o botão "Assinaturas" de cada vistoria concluída.</p>
         <label class="campo" style="max-width:360px">Nº da cláusula no seu contrato de administração (opcional)<input id="lc-clausula" value="${esc(lcfg.clausulaNum)}" placeholder="Ex.: 9ª"></label>
         <p class="small mut">Preenchido, o quadro de ciência do laudo passa a dizer "Conforme a cláusula ${esc(lcfg.clausulaNum || '9ª')} do contrato de administração…".</p>
@@ -852,6 +873,7 @@ const VIEWS = {
       ${t.status !== 'aberta' && mesmoAparelho ? `<div class="aviso pilha"><b>Devolvida em ${dataHoraBR(t.devolvidaEm)}.</b><span class="small">Este aparelho também é o escritório: toque em Entregar direto, sem precisar de recibo.</span><div class="linha"><button class="btn" style="max-width:100%;white-space:normal" data-a="entregarDireto" data-id="${t.id}">Entregar direto ao escritório deste aparelho</button><button class="btn btn-l" data-a="reabrir" data-id="${t.id}">Reabrir para corrigir</button></div></div>` : ''}
       ${t.status !== 'aberta' && !mesmoAparelho ? `<div class="aviso pilha"><b>Devolvida em ${dataHoraBR(t.devolvidaEm)}.</b><span class="small">Não apague nada até o escritório mandar o recibo. Se precisar, gere o pacote de novo.</span><div class="linha"><button class="btn btn-o" data-a="ir" data-v="devolver" data-id="${t.id}">Gerar o pacote de novo</button><button class="btn btn-l" data-a="reabrir" data-id="${t.id}">Reabrir para corrigir</button></div></div>` : ''}
       ${faltaPacote ? `<div class="aviso pilha"><b>Falta o pacote de fotos de referência.</b><span class="small">O escritório mandou um arquivo .zip no WhatsApp. Toque nele, escolha "Salvar em Arquivos" e depois escolha o arquivo aqui.</span><label class="btn" style="align-self:flex-start">Escolher pacote<input type="file" class="hide" data-c="importarPacote" data-id="${t.id}"></label><span class="small mut">Dá para começar sem as fotos de referência, mas a comparação no local fica mais difícil.</span></div>` : ''}
+      ${t.p.gl ? cartaoLocal(t) : ''}
       ${coms}
       <div class="fixo"><button class="btn" data-a="ir" data-v="devolver" data-id="${t.id}">Finalizar e devolver</button></div></div>`;
   },
@@ -922,6 +944,22 @@ function iniciarAssinatura(){
   cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim);
 }
 // Confere nome, declaração e traço; grava a assinatura na tarefa. Devolve false se faltar algo.
+/* Localização opcional (p2-12): um registro por vistoria, feito pelo vistoriador. Serve como registro, não como prova de presença. */
+const horaBR = iso => { try { return new Date(iso).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}); } catch(e){ return ''; } };
+const mapaURL = l => 'https://www.google.com/maps?q=' + l.lat.toFixed(6) + ',' + l.lng.toFixed(6);
+const localOk = l => l && Number.isFinite(l.lat) && Number.isFinite(l.lng) && Math.abs(l.lat) <= 90 && Math.abs(l.lng) <= 180 ? {lat: +l.lat, lng: +l.lng, prec: Math.round(+l.prec || 0), em: String(l.em || '')} : null;
+const textoLocal = l => 'registrada pelo aparelho do vistoriador às ' + horaBR(l.em) + (l.prec ? ' (precisão de ±' + l.prec + ' m)' : '');
+function cartaoLocal(t){
+  const aberta = t.status === 'aberta';
+  if (t.local) return `<div class="card pilha" id="cartao-local"><b>Localização</b><span><span class="tag g">Localização registrada às ${horaBR(t.local.em)}${t.local.prec ? ' · precisão de ' + t.local.prec + ' m' : ''}</span></span>${aberta ? `<div class="linha"><button class="btn btn-l" data-a="registrarLocal" data-id="${t.id}">Registrar de novo</button><button class="btn btn-l" data-a="tirarLocal" data-id="${t.id}">Tirar</button></div>` : ''}</div>`;
+  if (!aberta) return '';
+  if (t.localPulado) return `<div><button class="btn btn-l" id="cartao-local" data-a="registrarLocal" data-id="${t.id}">Registrar localização (opcional)</button></div>`;
+  return `<div class="card pilha" id="cartao-local" style="border:2px solid var(--acc)"><b>Localização (opcional)</b>
+    <span class="small">Se você está no imóvel agora, registre a localização do aparelho. Ela vai no laudo como registro de onde a vistoria foi feita.</span>
+    <div class="aviso small">Se for terminar a vistoria depois, em outro lugar, <b>não registre</b>: a coordenada marcaria o lugar errado.</div>
+    <div class="linha" style="flex-wrap:wrap"><button class="btn" data-a="registrarLocal" data-id="${t.id}">Registrar localização</button><button class="btn btn-l" data-a="pularLocal" data-id="${t.id}">Agora não</button></div>
+    <span class="small mut">O celular vai pedir permissão para usar a localização. Serve como registro, não como prova de presença no local.</span></div>`;
+}
 async function lerAssinatura(t){
   if (!$('#ass-canvas')) return true;
   const nome = $('#ass-nome').value.trim(); const falta = [];
@@ -946,7 +984,7 @@ function progresso(t){ let total = 0, feitos = 0, fotos = 0; for (const c of t.p
 const MEIOS = ['WhatsApp', 'E-mail', 'Telefone', 'Pessoalmente', 'Outro'];
 const CIENCIA_PADRAO = 'Se não concordar com algum item, manifeste-se por escrito à administradora em até {prazo} dias corridos do envio deste laudo, indicando o cômodo e o item. A falta de manifestação nesse prazo será registrada como ausência de objeção, sem prejuízo do direito de apontar erros ou defeitos que não podiam ser vistos na vistoria.';
 const CIENCIA_ANTIGA = 'Se não concordar com algum item, manifeste-se por escrito à administradora em até {prazo} dias do recebimento, indicando o cômodo e o item. Passado esse prazo sem manifestação, o laudo será considerado aceito.';
-async function cfgLaudo(){ const c = Object.assign({prazo: 15, prazoResp: 10, texto: '', linhas: false, clausulaNum: '', clausulaOk: false}, (await DB.kv('laudoCfg')) || {}); c.prazo = Math.max(1, parseInt(c.prazo, 10) || 15); c.prazoResp = Math.max(1, parseInt(c.prazoResp, 10) || 10); if (c.texto === CIENCIA_ANTIGA) c.texto = ''; return c; }
+async function cfgLaudo(){ const c = Object.assign({prazo: 15, prazoResp: 10, texto: '', linhas: false, resumo: true, local: true, clausulaNum: '', clausulaOk: false}, (await DB.kv('laudoCfg')) || {}); c.prazo = Math.max(1, parseInt(c.prazo, 10) || 15); c.prazoResp = Math.max(1, parseInt(c.prazoResp, 10) || 10); if (c.texto === CIENCIA_ANTIGA) c.texto = ''; return c; }
 // Número por extenso (1 a 999), para o prazo da cláusula: "15 (quinze)".
 function extenso(n){ n = parseInt(n, 10); if (!(n > 0 && n < 1000)) return String(n);
   const U = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'catorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
@@ -1159,7 +1197,7 @@ async function detalheImovel(imv, aba, ctVer){
         <div class="linha"><button class="btn" data-a="mdlSalvarDoImovel" data-id="${imv.id}">Salvar modelo</button><button class="btn btn-l" data-a="mdlFecharCaixa">Cancelar</button></div></div>
       ${imv.comodos.map(c => `<div class="com"><div class="com-h"><b class="serif" style="font-size:18px">${esc(c.nome)}</b>${trav ? '' : `<div class="linha"><button class="btn btn-l" data-a="addItem" data-id="${imv.id}" data-c="${c.id}">+ Item</button>${c.itens.some(i => !i.retiradoEm) ? '' : `<button class="btn btn-l" data-a="rmComodo" data-id="${imv.id}" data-c="${c.id}">Remover cômodo</button>`}</div>`}</div>
         ${c.itens.filter(i => !i.retiradoEm).map(i => `<div class="it"><span>${esc(i.nome)}${i.qtd > 1 ? ` <span class="mut">· ${i.qtd} un</span>` : ''}${i.incluidoEm && reg ? ` <span class="tag b">incluído ${dataBR(i.incluidoEm)}</span>` : ''}${i.substituidoEm ? ` <span class="tag b">substituído ${dataBR(i.substituidoEm)}</span>` : ''}</span>${trav ? '' : `<span class="linha"><button class="btn btn-l" data-a="qtdItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">Qtd</button>${reg ? `<button class="btn btn-l" data-a="substItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">Substituir</button>` : ''}<button class="btn btn-l" data-a="rmItem" data-id="${imv.id}" data-c="${c.id}" data-item="${i.id}">${reg ? 'Retirar' : 'Remover'}</button></span>`}</div>`).join('') || '<div class="it mut">Sem itens.</div>'}</div>`).join('')}
-      ${trav ? '' : `<div class="linha"><button class="btn btn-o" data-a="addComodo" data-id="${imv.id}">+ Cômodo</button></div>`}`;
+      ${trav ? '' : `<div class="linha" style="flex-wrap:wrap"><button class="btn btn-o" data-a="addComodo" data-id="${imv.id}">+ Cômodo</button>${imv.comodos.some(c => faltaEstrutura(c).length) ? `<button class="btn btn-l" data-a="addEstrutura" data-id="${imv.id}">Acrescentar piso, paredes e teto aos cômodos</button>` : ''}</div>`}`;
   }
   const perSel = encerrado ? `<p class="small mut" style="margin-top:6px">Contrato encerrado em ${dataBR(encerrado.concluidaEm)}</p>` : `<label class="campo" style="flex-direction:row;align-items:center;gap:8px;margin-top:6px">Vistoria periódica:<select data-c="periodo" data-id="${imv.id}" style="min-height:36px;padding:4px 8px">${Object.entries(PERIODOS).map(([k,o]) => `<option value="${k}" ${k === (imv.periodicidade || 'anual') ? 'selected' : ''}>${o.n}</option>`).join('')}</select>${sp ? `<span class="small ${sp.cls}">${esc(sp.txt)}</span>` : ''}</label>`;
   return `<div class="pilha" style="gap:2px"><h1 style="font-size:30px">${esc(imv.nome)}</h1><p class="mut small">${[imv.endereco, imv.proprietario && 'proprietário(a) ' + imv.proprietario, imv.contratoDesde && (nAt > 1 ? 'contrato ' + nAt + ' desde ' : 'contrato desde ') + dataBR(imv.contratoDesde + 'T12:00')].filter(Boolean).map(esc).join(' · ')}</p>${perSel}</div>
@@ -1306,10 +1344,21 @@ const A = {
     if (!m) { toast('Modelo não encontrado.'); return; }
     const imv = {id: uid(), nome, endereco: $('#f-end').value.trim(), proprietario: $('#f-prop').value.trim(), proprietarioFone: $('#f-fone').value.trim(), proprietarioEmail: $('#f-email').value.trim(), contratoDesde: $('#f-desde').value, periodicidade: $('#f-per').value || 'anual', modelo: m.nome, criadoEm: agora(), mudancas: [],
       comodos: m.comodos.map(c => ({id: uid(), nome: c.nome, itens: c.itens.map(i => ({id: uid(), nome: i.nome, qtd: i.qtd || 1}))}))};
+    if ($('#f-estr') && $('#f-estr').checked) comEstrutura(imv.comodos);
     await salvarImovelAtual(imv); toast('Imóvel salvo. Ajuste o inventário.'); await ir('carteira', {id: imv.id, aba: 'inv'});
   },
   async addComodo(d){ const nome = prompt('Nome do cômodo:'); if (!nome) return; const imv = await DB.get('imoveis', d.id); imv.comodos.push({id: uid(), nome: nome.trim(), itens: []}); if (registrarMudancas(imv)) await registrarMudanca(imv, 'comodo', nome.trim(), '', 'Cômodo incluído: ' + nome.trim()); await salvarImovelAtual(imv); await render(); },
   async rmComodo(d){ const imv = await DB.get('imoveis', d.id); const c = imv.comodos.find(x => x.id === d.c); if (registrarMudancas(imv) && c.itens.length) { toast('Retire os itens antes.'); return; } if (!confirm('Remover o cômodo ' + c.nome + '?')) return; imv.comodos = imv.comodos.filter(x => x.id !== d.c); await salvarImovelAtual(imv); await render(); },
+  async addEstrutura(d){
+    const imv = await DB.get('imoveis', d.id); const falta = imv.comodos.map(c => [c, faltaEstrutura(c)]).filter(([, f]) => f.length);
+    const n = falta.reduce((t, [, f]) => t + f.length, 0); if (!n) { toast('Todos os cômodos já têm piso, paredes e teto.'); return; }
+    const reg = registrarMudancas(imv); const temGeral = imv.comodos.some(c => ehGeral(c) && c.itens.some(i => !i.retiradoEm && ['piso', 'paredes e pintura', 'paredes'].includes(normNome(i.nome))));
+    let motivo = '';
+    if (reg) { motivo = prompt('Serão incluídos ' + n + ' itens de estrutura em ' + falta.length + ' cômodo' + (falta.length > 1 ? 's' : '') + '. Como a vistoria de entrada já foi feita, cada inclusão fica registrada. Motivo:', 'Itens de estrutura (piso, paredes e teto) incluídos no inventário'); if (motivo == null) return; }
+    else if (!confirm('Incluir ' + n + ' itens de estrutura (piso, paredes e teto) em ' + falta.length + ' cômodo' + (falta.length > 1 ? 's' : '') + '?' + (temGeral ? ' O piso e as paredes do cômodo Geral continuam; retire depois se quiser.' : ''))) return;
+    for (const [c, f] of falta) for (const e of f) { const it = {id: uid(), nome: e, qtd: 1}; if (reg) { it.incluidoEm = agora(); it.motivo = motivo; await registrarMudanca(imv, 'incluido', c.nome, e, 'Incluído: ' + e + (motivo ? ' · ' + motivo : '')); } c.itens.push(it); }
+    await salvarImovelAtual(imv); toast(n + ' itens de estrutura incluídos.'); await render();
+  },
   async addItem(d){
     const nome = prompt('Nome do item:'); if (!nome) return; const q = parseInt(prompt('Quantidade:', '1') || '1', 10) || 1;
     const imv = await DB.get('imoveis', d.id); const c = imv.comodos.find(x => x.id === d.c); const it = {id: uid(), nome: nome.trim(), qtd: q};
@@ -1332,7 +1381,7 @@ const A = {
     if (tipo !== 'entrada' && !ref) { toast('Não há vistoria anterior concluída para comparar.'); return; }
     const vist = {id: uid(), imovelId: imv.id, contrato: ctAtual(imv), tipo, periodo: tipo === 'anual' ? (imv.periodicidade || 'anual') : null, status: 'em_campo', criadaEm: agora(), enviadaEm: agora(), vistoriador: quem, refId: ref ? ref.id : null, resultados: {}, sugestoes: [], classif: {}, medidas: {}};
     vist.comodos = imv.comodos.map(c => ({id: c.id, nome: c.nome, itens: c.itens.filter(i => !i.retiradoEm).map(i => { const mud = itemMudouDepois(i, ref); return {id: i.id, nome: i.nome, qtd: i.qtd, mudanca: mud}; })})).filter(c => c.itens.length);
-    const payload = {t: 'tarefa', v: 1, id: vist.id, tipo, periodo: vist.periodo, imovel: {nome: imv.nome, endereco: imv.endereco || ''}, ref: ref ? {tipo: ref.tipo, periodo: ref.periodo, data: ref.criadaEm} : null, pacote: false, quem,
+    const payload = {t: 'tarefa', v: 1, id: vist.id, tipo, periodo: vist.periodo, imovel: {nome: imv.nome, endereco: imv.endereco || ''}, ref: ref ? {tipo: ref.tipo, periodo: ref.periodo, data: ref.criadaEm} : null, pacote: false, quem, gl: (await cfgLaudo()).local ? 1 : 0,
       comodos: vist.comodos.map(c => ({id: c.id, nome: c.nome, itens: c.itens.map(i => { const r = ref && !i.mudanca ? (ref.resultados || {})[i.id] : null; const o = {id: i.id, nome: i.nome, qtd: i.qtd}; if (r && r.e) o.ant = {e: r.e, q: r.q ?? i.qtd, o: r.o || ''}; if (i.mudanca) o.nota = (i.mudanca.tipo === 'incluido' ? 'Incluído no inventário em ' : 'Substituído em ') + dataBR(i.mudanca.data); return o; })}))};
     vist.link = baseURL() + '#v=' + await codificar(payload);
     vist.medidas.link = new TextEncoder().encode(vist.link).length;
@@ -1468,7 +1517,7 @@ const A = {
   async clausulaOk(){ const c = await cfgLaudo(); c.clausulaOk = true; await DB.kv('laudoCfg', c); toast('Anotado: o aviso da cláusula não aparece mais no envio.'); await render(); },
   async clausulaDepois(){ ALERTA_ADIADO = true; await render(); },
   async clausulaVer(){ if (ENV) ENV.verClausula = !ENV.verClausula; await render(); },
-  async salvarLaudoCfg(){ const c0 = await cfgLaudo(); await DB.kv('laudoCfg', Object.assign(c0, {prazo: Math.max(1, parseInt($('#lc-prazo').value, 10) || 15), prazoResp: Math.max(1, parseInt($('#lc-resp').value, 10) || 10), texto: $('#lc-texto').value.trim(), linhas: $('#lc-linhas').checked, clausulaNum: $('#lc-clausula').value.trim()})); await backupAuto(); toast('Ajustes do laudo salvos.'); await render(); },
+  async salvarLaudoCfg(){ const c0 = await cfgLaudo(); await DB.kv('laudoCfg', Object.assign(c0, {prazo: Math.max(1, parseInt($('#lc-prazo').value, 10) || 15), prazoResp: Math.max(1, parseInt($('#lc-resp').value, 10) || 10), texto: $('#lc-texto').value.trim(), linhas: $('#lc-linhas').checked, resumo: $('#lc-resumo').checked, local: $('#lc-local').checked, clausulaNum: $('#lc-clausula').value.trim()})); await backupAuto(); toast('Ajustes do laudo salvos.'); await render(); },
   async anexo(d){ try { toast('Montando o anexo do histórico…', 8000); await gerarAnexo(d.id, parseInt(d.ct, 10) || 0); } catch(e){ console.error(e); toast('Erro ao gerar o anexo: ' + e.message, 6000); } },
   async laudo(d){ try { toast('Gerando o PDF…', 8000); await gerarLaudo(d.vid); } catch(e){ console.error(e); toast('Erro ao gerar o PDF: ' + e.message, 6000); } },
 
@@ -1506,6 +1555,17 @@ const A = {
   async colarLink(){ const t = ($('#colar-msg') || {}).value || ''; const m = t.replace(/\s+/g, '').match(/[#&?]v=([A-Za-z0-9_-]+(?:\.[0-9a-z]+)?)/); if (!m) { toast('Não achei o link da vistoria no texto colado.', 5000); return; } await receberTarefa(m[1]); },
   async reabrir(d){ if (!confirm('Reabrir para corrigir? Depois gere e envie o pacote de novo; o anterior deixa de valer.')) return; const t = await DB.get('tarefas', d.id); t.status = 'aberta'; await DB.put('tarefas', t); await render(); },
   async apagarSug(d){ const t = await DB.get('tarefas', d.id); t.sug = t.sug.filter(s => s.id !== d.sid); await DB.put('tarefas', t); await render(); },
+  async registrarLocal(d){
+    if (!navigator.geolocation) { toast('Este aparelho não informa a localização.'); return; }
+    toast('Pegando a localização…', 15000);
+    navigator.geolocation.getCurrentPosition(async pos => {
+      const t = await DB.get('tarefas', d.id); if (!t || t.status !== 'aberta') return;
+      t.local = {lat: pos.coords.latitude, lng: pos.coords.longitude, prec: Math.round(pos.coords.accuracy || 0), em: agora()}; delete t.localPulado;
+      await DB.put('tarefas', t); S.tarefas = await DB.all('tarefas'); toast('Localização registrada.'); await render();
+    }, e => toast(e && e.code === 1 ? 'A localização foi negada. Dá para seguir sem ela.' : 'Não foi possível pegar a localização. Tente de novo ou siga sem ela.', 6000), {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
+  },
+  async pularLocal(d){ const t = await DB.get('tarefas', d.id); t.localPulado = true; await DB.put('tarefas', t); S.tarefas = await DB.all('tarefas'); await render(); },
+  async tirarLocal(d){ const t = await DB.get('tarefas', d.id); delete t.local; t.localPulado = true; await DB.put('tarefas', t); S.tarefas = await DB.all('tarefas'); toast('Localização tirada.'); await render(); },
   async entregarDireto(d){
     const t = await DB.get('tarefas', d.id); const v = await DB.get('vistorias', t.id);
     if (!v || !['em_campo', 'recebida'].includes(v.status)) { toast('O escritório deste aparelho não está esperando esta vistoria. Use "Gerar e enviar o pacote".', 6000); return; }
@@ -1514,6 +1574,7 @@ const A = {
     const ids = []; for (const r of Object.values(t.res)) ids.push(...(r.f || [])); for (const s of t.sug) ids.push(...(s.f || []));
     let nf = 0; for (const fid of ids) { const f = await DB.get('fotos', fid); if (!f) continue; delete f.tarefaId; f.vistoriaId = v.id; f.origem = 'campo'; await DB.put('fotos', f); nf++; }
     v.assinatura = t.ass ? {nome: t.ass.nome, png: t.ass.png, em: t.ass.em, decl: t.ass.decl} : null;
+    v.local = localOk(t.local); v.campoInicio = t.iniciadaEm || null; v.campoFim = t.ass ? t.ass.em : agora();
     v.resultados = t.res || {}; v.sugestoes = (t.sug || []).map(s => Object.assign({}, s, {decisao: null}));
     v.status = 'recebida'; v.recebidaEm = agora(); v.entregaDireta = true;
     v.codigo = (await sha256hex(new TextEncoder().encode(JSON.stringify({r: v.resultados, s: v.sugestoes, a: v.recebidaEm})))).slice(0, 10);
@@ -1532,7 +1593,7 @@ const A = {
     const addFoto = async fid => { const f = await DB.get('fotos', fid); if (!f) return; const nome = 'fotos/' + fid + '.jpg'; arqs.push({nome, dados: new Uint8Array(await f.blob.arrayBuffer())}); fotos[fid] = {nome, w: f.w, h: f.h, em: f.tiradaEm || f.criadaEm, fd: f.fonteData || ''}; };
     for (const r of Object.values(t.res)) for (const fid of r.f || []) await addFoto(fid);
     for (const s of t.sug) for (const fid of s.f || []) await addFoto(fid);
-    const man = {tipo: 'devolucao', v: 1, vistoriaId: t.id, geradoEm: agora(), app: VERSAO_APP, resultados: t.res, sugestoes: t.sug, fotos, assinatura: t.ass ? {nome: t.ass.nome, png: t.ass.png, em: t.ass.em, decl: t.ass.decl} : null, aparelho: navigator.userAgent.slice(0, 120)};
+    const man = {tipo: 'devolucao', v: 1, vistoriaId: t.id, geradoEm: agora(), app: VERSAO_APP, resultados: t.res, sugestoes: t.sug, fotos, assinatura: t.ass ? {nome: t.ass.nome, png: t.ass.png, em: t.ass.em, decl: t.ass.decl} : null, aparelho: navigator.userAgent.slice(0, 120), local: t.local || null, iniciadaEm: t.iniciadaEm || null, fimEm: t.ass ? t.ass.em : agora()};
     const manU8 = new TextEncoder().encode(JSON.stringify(man));
     arqs.unshift({nome: 'manifesto.json', dados: manU8});
     const z = zipar(arqs); const codigo = (await sha256hex(manU8)).slice(0, 10);
@@ -1594,6 +1655,7 @@ const C = {
       for (const [fid, info] of Object.entries(man.fotos || {})) { const u8 = m.get(info.nome); if (!u8) throw new Error('Pacote incompleto: falta ' + info.nome + '.'); await DB.put('fotos', {id: fid, blob: new Blob([u8], {type: 'image/jpeg'}), w: info.w, h: info.h, origem: 'campo', vistoriaId: v.id, criadaEm: agora(), tiradaEm: info.em || null, fonteData: info.fd || ''}); nf++; }
       v.assinatura = man.assinatura && man.assinatura.png && /^data:image\/png;base64,/.test(man.assinatura.png) ? man.assinatura : null;
       v.resultados = man.resultados || {}; v.sugestoes = (man.sugestoes || []).map(s => Object.assign({}, s, {decisao: null}));
+      v.local = localOk(man.local); v.campoInicio = man.iniciadaEm || null; v.campoFim = man.fimEm || man.geradoEm || null;
       v.status = 'recebida'; v.recebidaEm = agora(); v.codigo = (await sha256hex(manU8)).slice(0, 10);
       let total = 0, feitos = 0; for (const c of v.comodos) for (const i of c.itens) { total++; if (v.resultados[i.id] && v.resultados[i.id].e) feitos++; }
       Object.assign(v.medidas, {devolucao: arq.size, fotosDevolucao: nf, itensTotal: total, itensConferidos: feitos});
@@ -1666,21 +1728,23 @@ async function gerarLaudo(vid, opt = {}){
   if (ver > 1) { const t = 'Versão ' + ver + ' · retificado em ' + dataBR(rets[rets.length - 1].em); fonte(9, 'b'); const w = doc.getTextWidth(t) + 8; doc.setFillColor(247, 231, 210); doc.roundedRect(M, y - 4, w, 6, 3, 3, 'F'); doc.setTextColor(154, 74, 11); doc.text(t, M + 4, y); y += 7; }
   fonte(11.5, 'n'); cor(mut); for (const l of doc.splitTextToSize(imv.nome + (imv.endereco ? ' - ' + imv.endereco : ''), L)) { doc.text(l, M, y); y += 5.2; }
   y += 4;
-  const dados = [['Imóvel', imv.nome], ['Proprietário(a)', propLaudo || '-'], ['Vistoria feita por', v.assinatura ? v.assinatura.nome + ' (assinada)' : (v.vistoriador || '-')], ['Enviada em', dataHoraBR(v.enviadaEm)], ['Devolvida em', dataHoraBR(v.recebidaEm) || '-'],
+  const dados = [['Imóvel', imv.nome], ['Proprietário(a)', propLaudo || '-'], ['Vistoria feita por', v.assinatura ? v.assinatura.nome + ' (assinada)' : (v.vistoriador || '-')], ['Enviada em', dataHoraBR(v.enviadaEm)], ...(v.campoInicio && v.campoFim ? [['Feita em', dataBR(v.campoInicio) === dataBR(v.campoFim) ? dataBR(v.campoInicio) + ', das ' + horaBR(v.campoInicio) + ' às ' + horaBR(v.campoFim) : 'de ' + dataHoraBR(v.campoInicio) + ' a ' + dataHoraBR(v.campoFim)]] : []), ['Devolvida em', dataHoraBR(v.recebidaEm) || '-'],
     ['Comparação', ref ? 'com a ' + nomeTipo(ref).toLowerCase() + ' de ' + dataBR(ref.criadaEm) : 'primeiro registro do imóvel, sem comparação'], ['Situação', v.status === 'concluida' ? 'concluída em ' + dataBR(v.concluidaEm) : 'em conferência'], ['Código', v.id.toUpperCase() + (ver > 1 ? ' · versão ' + ver : '')]];
+  if (v.local) dados.push(['Localização', 'às ' + horaBR(v.local.em) + (v.local.prec ? ' (precisão de ±' + v.local.prec + ' m)' : '') + ' · ver no mapa']);
   if (rets.length) dados.push(['Retificação', rets.reduce((s, r) => s + r.itens.length, 0) + ' ite' + (rets.reduce((s, r) => s + r.itens.length, 0) === 1 ? 'm' : 'ns') + ' · pela administradora em ' + rets.map(r => dataBR(r.em)).join(', ')]);
   doc.setDrawColor(linha[0], linha[1], linha[2]);
-  for (const [k, val] of dados) { rotulo(k, M, y + 4.6); fonte(11, 'n'); cor(ink); doc.text(doc.splitTextToSize(val, L - 58)[0], M + 58, y + 4.8); y += 7.2; doc.line(M, y, W - M, y); }
+  for (const [k, val] of dados) { rotulo(k, M, y + 4.6); fonte(11, 'n'); cor(ink); const tx = doc.splitTextToSize(val, L - 58)[0]; doc.text(tx, M + 58, y + 4.8); if (k === 'Localização') { try { doc.link(M + 58, y, doc.getTextWidth(tx), 6.5, {url: mapaURL(v.local)}); } catch(e){} } y += 7.2; doc.line(M, y, W - M, y); }
   y += 5;
   const cont = {}; for (const l of linhas) cont[l.sit] = (cont[l.sit] || 0) + 1;
   let nFotos = 0; for (const r of Object.values(v.resultados || {})) nFotos += (r.f || []).length;
   const caixas = ref ? [['Itens', linhas.length], ['Iguais', cont.igual || 0], ['Pioraram', cont.piorou || 0], ['Faltando', cont.faltando || 0], ['Não conferidos', cont.nao_conferido || 0]]
                      : [['Itens', linhas.length], ['Registrados', cont.registro || 0], ['Fotos', nFotos], ['Não conferidos', cont.nao_conferido || 0]];
   const gap = 3, cw = (L - gap * (caixas.length - 1)) / caixas.length;
-  caixas.forEach(([t, n], k) => { const x = M + k * (cw + gap); doc.setDrawColor(linha[0], linha[1], linha[2]); doc.setFillColor(255,255,255); doc.roundedRect(x, y, cw, 17, 2, 2, 'FD'); rotulo(t, x + 3, y + 5.5, ['Pioraram','Faltando','Não conferidos'].includes(t) && n ? [154,74,11] : mut); fonte(15, 'b'); cor(ink); doc.text(String(n), x + 3, y + 13.5); });
-  y += 24;
+  if (cfg.resumo !== false) { caixas.forEach(([t, n], k) => { const x = M + k * (cw + gap); doc.setDrawColor(linha[0], linha[1], linha[2]); doc.setFillColor(255,255,255); doc.roundedRect(x, y, cw, 17, 2, 2, 'FD'); rotulo(t, x + 3, y + 5.5, ['Pioraram','Faltando','Não conferidos'].includes(t) && n ? [154,74,11] : mut); fonte(15, 'b'); cor(ink); doc.text(String(n), x + 3, y + 13.5); });
+  y += 24; } else y += 2;
   fonte(9, 'n'); cor(mut);
   for (const l of doc.splitTextToSize(ref ? (v.tipo === 'encerramento' ? 'Cada item foi comparado com a vistoria de entrada, referência do contrato.' : 'Cada item foi comparado com a vistoria anterior.') + ' Nos itens com foto anterior, as duas fotos aparecem lado a lado: à esquerda a ' + (ref ? nomeTipo(ref).toLowerCase() : 'anterior') + ', à direita a atual. Abaixo de cada foto estão a data e a hora em que ela foi tirada.' : 'Registro do estado de cada item no início do contrato de administração. Esta vistoria é a referência para as próximas. Abaixo de cada foto estão a data e a hora em que ela foi tirada.', L)) { doc.text(l, M, y); y += 4.3; }
+  if (v.local) { fonte(9, 'n'); cor(mut); for (const l of doc.splitTextToSize('A localização foi informada pelo aparelho do vistoriador e serve como registro, não como prova de presença no local. Clique ou toque em "ver no mapa" para abrir o ponto registrado.', L)) { doc.text(l, M, y); y += 4.2; } }
   const difs = linhas.filter(l => ref && relevante(l.sit));
   if (difs.length) { y += 5; fonte(13, 'serif'); cor(ink); doc.text('Diferenças encontradas', M, y); y += 6;
     for (const l of difs) { precisa(6); fonte(9.5, 'n'); cor(ink); const cat = (v.classif || {})[l.i.id] ?? (l.sit === 'faltando' ? 'faltando' : '');

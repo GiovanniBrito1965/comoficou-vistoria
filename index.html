@@ -117,7 +117,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-06b';
+const VERSAO_APP = 'p2-07';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -161,6 +161,8 @@ const dataHoraBR = iso => iso ? new Date(iso).toLocaleString('pt-BR', {day:'2-di
 const bytes = n => n == null ? '—' : n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1).replace('.', ',') + ' KB' : (n/1048576).toFixed(2).replace('.', ',') + ' MB';
 const slug = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40) || 'imovel';
 const hojeArq = () => new Date().toISOString().slice(0,10);
+// Data local (AAAA-MM-DD) de um instante ISO. Depois das 21h no Brasil, o ISO em UTC já é o dia seguinte.
+const diaLocal = iso => { const d = iso ? new Date(iso) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 let toastT;
 function toast(msg, ms=2600){ const t=$('#toast'); t.textContent=msg; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.add('hide'), ms); }
 function baixar(blob, nome){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nome; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 4000); }
@@ -569,7 +571,7 @@ const VIEWS = {
       <div class="aviso info small">O contrato ${n} fica fechado, só para consulta: ${nVist === 1 ? 'a vistoria e o laudo continuam disponíveis' : 'as ' + nVist + ' vistorias e os laudos continuam disponíveis'}, mas não dá para lançar vistoria nele. O contrato ${n + 1} começa por uma vistoria de entrada, que vira a nova referência.</div>
       <div class="grade2">
         <label class="campo">Proprietário(a)<input id="nc-prop" value="${esc(imv.proprietario || '')}"></label>
-        <label class="campo">Contrato de administração desde<input id="nc-desde" type="date" min="${enc.concluidaEm.slice(0,10)}" value="${hojeArq() >= enc.concluidaEm.slice(0,10) ? hojeArq() : enc.concluidaEm.slice(0,10)}"></label>
+        <label class="campo">Contrato de administração desde<input id="nc-desde" type="date" min="${diaLocal(enc.concluidaEm)}" value="${diaLocal() >= diaLocal(enc.concluidaEm) ? diaLocal() : diaLocal(enc.concluidaEm)}"></label>
         <label class="campo">Periodicidade da vistoria periódica<select id="nc-per">${Object.entries(PERIODOS).map(([k,o]) => `<option value="${k}" ${k === (imv.periodicidade || 'anual') ? 'selected' : ''}>${o.n}</option>`).join('')}</select></label>
       </div>
       <h2 style="margin-top:8px">Inventário de partida</h2>
@@ -796,7 +798,9 @@ async function detalheImovel(imv, aba, ctVer){
     if (nAt > 1) ev.push({d: imv.contratoIniciadoEm || (imv.contratoDesde + 'T00:00'), dl: imv.contratoDesde ? dataBR(imv.contratoDesde + 'T12:00') : '', h: `<b>Contrato ${nAt} iniciado</b><span class="small mut">${[imv.proprietario && 'Proprietário(a) ' + imv.proprietario, 'periódica ' + (PERIODOS[imv.periodicidade || 'anual'] || PERIODOS.anual).n.toLowerCase(), 'inventário de partida: ' + (imv.itensNoInicio != null ? imv.itensNoInicio : itensAtivos(imv).length) + ' itens'].filter(Boolean).map(esc).join(' · ')}</span>`});
     ev.sort((a,b) => (a.d||'').localeCompare(b.d||''));
     const antigos = (imv.contratos || []).slice().sort((a,b) => b.n - a.n).map(c => `<div class="card linha" style="justify-content:space-between;margin:10px 0 4px;background:#F3F0E8"><div class="pilha" style="gap:2px"><b class="serif" style="font-size:18px">Contrato ${c.n} · ${inicioContrato(imv, c)} a ${dataBR(c.ate)}</b><span class="small mut">Encerrado · ${c.vistorias || 0} vistoria${c.vistorias === 1 ? '' : 's'} · só consulta</span></div><button class="btn btn-o" data-a="ir" data-v="carteira" data-id="${imv.id}" data-ct="${c.n}">Ver contrato ${c.n}</button></div>`).join('');
-    corpo = antigos + (ev.length ? ev.map(e => `<div class="tl"><span class="lbl" style="padding-top:3px">${e.dl || dataBR(e.d)}</span><div class="pilha" style="gap:2px">${e.h}</div></div>`).join('') : '<p class="mut" style="padding:12px 0">Nenhum registro ainda.</p>')
+    const nConc = vs.filter(v => v.status === 'concluida').length;
+    const btnAnexo = nConc ? `<div class="card linha" style="justify-content:space-between;align-items:center;margin:10px 0 4px"><div class="pilha" style="gap:2px"><b>Anexo do histórico</b><span class="small mut">PDF à parte para o proprietário: todas as vistorias deste contrato, o que mudou e as fotos só desses itens.</span></div><button class="btn btn-o" data-a="anexo" data-id="${imv.id}" data-ct="${nAt}">Anexo do histórico (PDF)</button></div>` : '';
+    corpo = antigos + btnAnexo + (ev.length ? ev.map(e => `<div class="tl"><span class="lbl" style="padding-top:3px">${e.dl || dataBR(e.d)}</span><div class="pilha" style="gap:2px">${e.h}</div></div>`).join('') : '<p class="mut" style="padding:12px 0">Nenhum registro ainda.</p>')
       + (encerrado ? `<div class="aviso info pilha" style="margin-top:16px"><b>Contrato encerrado em ${dataBR(encerrado.concluidaEm)}</b><span class="small">A vistoria de encerramento foi concluída. Não há próximas vistorias neste contrato.</span><span class="small">Se o imóvel voltar para a sua administração, comece um novo contrato. O histórico deste fica guardado.</span><div><button class="btn btn-o" data-a="ir" data-v="novoContrato" data-id="${imv.id}">Iniciar novo contrato</button></div></div>` : '')
       + (encerrado ? '' : vc ? `<div class="aviso small" style="margin-top:14px">${vc.status === 'em_campo' ? 'Há uma vistoria em campo. Receba a devolução antes de começar outra.' : 'Há uma devolução recebida para conferir e concluir.'}</div>`
          : `<div class="card pilha" style="margin-top:16px"><h3>Próxima: ${esc(prox === 'anual' ? nomeTipo({tipo: 'anual', periodo: imv.periodicidade}) : TIPOS[prox])}${sp && sp.d ? ' · até ' + dataBR(sp.d.toISOString()) : ''}</h3><p class="small mut">${prox === 'entrada' ? 'Registra o estado de cada item. Vira a referência do contrato' + (nAt > 1 ? ' ' + nAt : '') + '.' : 'Compara com a vistoria anterior.'}</p>
@@ -829,7 +833,7 @@ function contratoAntigo(imv, n){
   for (const m of imv.mudancas || []) if (ctDe(m) === n) ev.push({d: m.data, h: `<b>${m.tipo === 'periodo' ? 'Contrato' : 'Inventário'}: ${esc(m.texto)}</b><span class="small mut">${esc(m.comodo)}</span>`});
   ev.sort((a,b) => (a.d||'').localeCompare(b.d||''));
   return `<div class="pilha" style="gap:2px"><h1 style="font-size:30px">${esc(imv.nome)}</h1><p class="mut small">${[imv.endereco, c.proprietario && 'proprietário(a) ' + c.proprietario].filter(Boolean).map(esc).join(' · ')}</p></div>
-    <div class="aviso info linha" style="justify-content:space-between;margin:14px 0 6px"><div class="pilha" style="gap:2px"><b>Contrato ${n} · ${inicioContrato(imv, c)} a ${dataBR(c.ate)}</b><span class="small">Encerrado. Só consulta: dá para ver o que mudou e gerar os laudos de novo, mas não dá para lançar vistoria.</span></div><button class="btn btn-o" data-a="ir" data-v="carteira" data-id="${imv.id}">Voltar ao contrato atual</button></div>
+    <div class="aviso info linha" style="justify-content:space-between;margin:14px 0 6px"><div class="pilha" style="gap:2px"><b>Contrato ${n} · ${inicioContrato(imv, c)} a ${dataBR(c.ate)}</b><span class="small">Encerrado. Só consulta: dá para ver o que mudou e gerar os laudos de novo, mas não dá para lançar vistoria.</span></div><div class="linha"><button class="btn btn-o" data-a="anexo" data-id="${imv.id}" data-ct="${n}">Anexo do histórico (PDF)</button><button class="btn btn-o" data-a="ir" data-v="carteira" data-id="${imv.id}">Voltar ao contrato atual</button></div></div>
     ${ev.map(e => `<div class="tl"><span class="lbl" style="padding-top:3px">${dataBR(e.d)}</span><div class="pilha" style="gap:2px">${e.h}</div></div>`).join('') || '<p class="mut" style="padding:12px 0">Nenhum registro.</p>'}`;
 }
 
@@ -945,7 +949,8 @@ const A = {
     const imv = await DB.get('imoveis', d.id); const n = ctAtual(imv); const enc = encerramentoDe(imv.id, n);
     if (!enc) { toast('O contrato atual ainda não foi encerrado.'); return; }
     const desde = $('#nc-desde').value; if (!desde) { toast('Informe a data de início do novo contrato.'); return; }
-    if (desde < enc.concluidaEm.slice(0,10)) { toast('A data de início não pode ser anterior ao encerramento (' + dataBR(enc.concluidaEm) + ').', 5000); return; }
+    const encLocal = diaLocal(enc.concluidaEm);
+    if (desde < encLocal) { toast('A data de início não pode ser anterior ao encerramento (' + dataBR(enc.concluidaEm) + ').', 5000); return; }
     const nVist = vistoriasDe(imv.id, n).filter(v => v.status === 'concluida').length;
     imv.contratos = (imv.contratos || []).concat({n, desde: imv.contratoDesde || '', ate: enc.concluidaEm, proprietario: imv.proprietario || '', periodicidade: imv.periodicidade || 'anual', vistorias: nVist});
     imv.contrato = n + 1; imv.contratoDesde = desde; imv.proprietario = $('#nc-prop').value.trim(); imv.periodicidade = $('#nc-per').value || 'anual';
@@ -1006,6 +1011,7 @@ const A = {
     await DB.put('vistorias', v); await backupAuto(); await render();
   },
   async concluir(d){ const v = await DB.get('vistorias', d.vid); if (!confirm('Concluir a vistoria? Ela vira a referência da próxima.')) return; v.status = 'concluida'; v.concluidaEm = agora(); await DB.put('vistorias', v); await DB.del('kv', 'pacote:' + v.id); await backupAuto(); toast('Vistoria concluída.'); await render(); },
+  async anexo(d){ try { toast('Montando o anexo do histórico…', 8000); await gerarAnexo(d.id, parseInt(d.ct, 10) || 0); } catch(e){ console.error(e); toast('Erro ao gerar o anexo: ' + e.message, 6000); } },
   async laudo(d){ try { toast('Gerando o PDF…', 8000); await gerarLaudo(d.vid); } catch(e){ console.error(e); toast('Erro ao gerar o PDF: ' + e.message, 6000); } },
 
   async escolherPasta(){ try { const dir = await window.showDirectoryPicker({mode: 'readwrite', id: 'vistoria-backup'}); await DB.kv('backupDir', dir); await DB.kv('fotosNoBackup', {}); const r = await fazerBackup(true); toast(r ? 'Backup feito. ' + r.novas + ' fotos gravadas.' : 'Sem permissão na pasta.'); } catch(e){ if (e.name !== 'AbortError') toast('Não foi possível usar a pasta: ' + e.message); } await render(); },
@@ -1292,6 +1298,232 @@ async function gerarLaudo(vid){
   const blob = doc.output('blob'); const nome = 'laudo-' + slug(imv.nome) + '-' + v.tipo + '-' + hojeArq() + '.pdf';
   v.medidas.pdf = blob.size; await DB.put('vistorias', v); await medir('Laudo em PDF', blob.size, imv.nome + ' · ' + np + ' páginas · ' + nFotos + ' fotos');
   baixar(blob, nome); toast('PDF gerado: ' + bytes(blob.size) + ', ' + np + ' páginas.', 5000); await render();
+}
+
+/* ============ Anexo do histórico do contrato (p2-07) ============ */
+// PDF à parte, para o proprietário: resumo de todas as vistorias concluídas de um contrato,
+// linha do tempo com as diferenças e as mudanças no inventário, evolução dos itens que mudaram
+// e até três fotos de cada um deles. Itens sem mudança ficam de fora.
+async function gerarAnexo(imovelId, n){
+  await carregarJsPDF(); await recarregar();
+  const imv = await DB.get('imoveis', imovelId); n = n || ctAtual(imv);
+  const vs = vistoriasDe(imv.id, n).filter(v => v.status === 'concluida');
+  if (!vs.length) { toast('Ainda não há vistoria concluída neste contrato.', 5000); return; }
+  const ci = contratoInfo(imv, n); const emp = (await DB.kv('empresa')) || {};
+  const enc = vs.find(v => v.tipo === 'encerramento'); const ult = vs[vs.length - 1]; const ent = vs.find(v => v.tipo === 'entrada') || vs[0];
+  const quando = v => v.recebidaEm || v.criadaEm;
+  const CURTO = {entrada: 'Entrada', anual: 'Periódica', encerramento: 'Encerramento'};
+  const cmp = new Map(vs.map(v => [v.id, comparar(v, imv)]));
+  const mudancas = (imv.mudancas || []).filter(m => ctDe(m) === n);
+  const doc = new window.jspdf.jsPDF({unit: 'mm', format: 'a4'});
+  const P = s => String(s).replace(/→/g, '->').replace(/[—–]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  const _t = doc.text.bind(doc), _s = doc.splitTextToSize.bind(doc), _w = doc.getTextWidth.bind(doc);
+  doc.text = (t, ...a) => _t(Array.isArray(t) ? t.map(P) : P(t), ...a); doc.splitTextToSize = (t, w, o) => _s(P(t), w, o); doc.getTextWidth = t => _w(P(t));
+  const W = 210, H = 297, M = 16, L = W - 2*M, TOPO = 36, BASE = H - 20; let y = TOPO;
+  const ink = [31,42,55], mut = [91,100,112], acc = [31,95,122], lin = [221,216,204], lar = [154,74,11], verm = [163,38,27];
+  const cor = c => doc.setTextColor(c[0], c[1], c[2]);
+  const fonte = (tam, estilo) => { doc.setFont(estilo === 'serif' ? 'times' : 'helvetica', estilo === 'b' || estilo === 'serif' ? 'bold' : 'normal'); doc.setFontSize(tam); };
+  const nova = () => { doc.addPage(); y = TOPO; };
+  const precisa = h => { if (y + h > BASE) nova(); };
+  const rotulo = (t, x, yy, c) => { fonte(7, 'n'); cor(c || mut); doc.text(String(t).toUpperCase(), x, yy, {charSpace: 0.35}); };
+  const curto = iso => iso ? new Date(iso).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit'}) : '';
+  const dCurta = iso => iso ? new Date(iso).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit', year:'2-digit'}) : '';
+  const titulo = t => { precisa(14); fonte(15, 'serif'); cor(acc); doc.text(t, M, y); y += 6; };
+  const nota = t => { fonte(8.5, 'n'); cor(mut); for (const l of doc.splitTextToSize(t, L)) { precisa(4.5); doc.text(l, M, y); y += 4; } };
+  const PILL = {piorou: [[247,231,210], lar], mudou: [[247,231,210], lar], faltando: [[246,221,218], verm], cinza: [[236,232,223], mut]};
+  const pill = (t, x, yy, k) => { const [bg, fg] = PILL[k] || PILL.cinza; fonte(7.5, 'b'); const w = doc.getTextWidth(t) + 5; doc.setFillColor(bg[0], bg[1], bg[2]); doc.roundedRect(x, yy - 3.3, w, 4.6, 2.2, 2.2, 'F'); doc.setTextColor(fg[0], fg[1], fg[2]); doc.text(t, x + 2.5, yy); return w; };
+  const quem = v => v.assinatura ? v.assinatura.nome : (v.vistoriador || '-');
+  const estadoTxt = (i, r) => !r || !r.e ? 'não conferido' : r.e + (i.qtd > 1 ? ', ' + (r.q ?? i.qtd) : '');
+  const sitDif = s => ['piorou', 'faltando', 'mudou', 'nao_conferido'].includes(s);
+  const ROT = {piorou: 'Piorou', faltando: 'Faltando', mudou: 'Mudou', nao_conferido: 'Não conferido', incluido: 'Incluído', substituido: 'Substituído'};
+
+  // Itens que mudaram em algum momento do contrato (estado, quantidade ou inventário).
+  const itens = new Map(); // id -> {nome, comodo, qtd, primeira: vistoria em que a mudança apareceu, mud}
+  let anterior = null;
+  for (const v of vs) {
+    const {linhas} = cmp.get(v.id);
+    for (const l of linhas) {
+      const muda = (sitDif(l.sit) && l.sit !== 'nao_conferido') || l.sit === 'incluido' || l.sit === 'substituido';
+      if (!muda) continue;
+      const o = itens.get(l.i.id) || {id: l.i.id, nome: l.i.nome, comodo: l.c.nome, qtd: l.i.qtd, primeira: null, mud: null};
+      if (!o.primeira) o.primeira = v; if (l.mud && !o.mud) o.mud = l.mud; itens.set(l.i.id, o);
+    }
+    if (anterior) for (const c of anterior.comodos) for (const i of c.itens) if (!v.comodos.some(cc => cc.itens.some(ii => ii.id === i.id))) {
+      const o = itens.get(i.id) || {id: i.id, nome: i.nome, comodo: c.nome, qtd: i.qtd, primeira: v, mud: null}; o.retiradoEm = o.retiradoEm || v; itens.set(i.id, o);
+    }
+    anterior = v;
+  }
+  const noV = (v, id) => { for (const c of v.comodos) { const i = c.itens.find(x => x.id === id); if (i) return i; } return null; };
+
+  /* ---------- página 1: resumo do contrato ---------- */
+  y = 42;
+  fonte(24, 'serif'); cor(ink); doc.text('Anexo: histórico do contrato', M, y); y += 8;
+  const sub = imv.nome + (imv.endereco ? ' - ' + imv.endereco : '') + ' · ' + (enc ? 'acompanha o laudo de encerramento de ' + dataBR(quando(enc)) : 'até a ' + nomeTipo(ult).toLowerCase() + ' de ' + dataBR(quando(ult)));
+  fonte(11, 'n'); cor(mut); for (const l of doc.splitTextToSize(sub, L)) { doc.text(l, M, y); y += 5.2; }
+  y += 4;
+  const fim = enc ? dataBR(enc.concluidaEm || quando(enc)) + ' (encerrado)' : ci.ate ? dataBR(ci.ate) + ' (encerrado)' : 'em andamento';
+  const nTipo = t => vs.filter(v => v.tipo === t).length;
+  const partes = [nTipo('entrada') && 'entrada', nTipo('anual') && (nTipo('anual') === 1 ? '1 periódica' : nTipo('anual') + ' periódicas'), nTipo('encerramento') && 'encerramento'].filter(Boolean).join(', ');
+  const mInv = mudancas.filter(m => m.tipo !== 'periodo'); const cnt = t => mInv.filter(m => m.tipo === t).length;
+  const mPartes = [cnt('incluido') && cnt('incluido') + ' incluído' + (cnt('incluido') > 1 ? 's' : ''), cnt('retirado') && cnt('retirado') + ' retirado' + (cnt('retirado') > 1 ? 's' : ''), cnt('substituido') && cnt('substituido') + ' substituído' + (cnt('substituido') > 1 ? 's' : ''), cnt('qtd') && cnt('qtd') + ' de quantidade', cnt('comodo') && cnt('comodo') + ' de cômodo'].filter(Boolean).join(', ');
+  const dados = [['Imóvel', imv.nome], ['Proprietário(a)', ci.proprietario || '-'], ['Contrato', 'nº ' + n + ' · de ' + inicioContrato(imv, ci) + ' a ' + fim],
+    ['Periodicidade', (PERIODOS[ci.periodicidade || 'anual'] || PERIODOS.anual).n.toLowerCase()], ['Vistorias concluídas', vs.length + (partes ? ' (' + partes + ')' : '')],
+    ['Mudanças no inventário', mInv.length ? mInv.length + (mPartes ? ' (' + mPartes + ')' : '') : 'nenhuma']];
+  for (const [k, val] of dados) { rotulo(k, M, y + 1); fonte(10, 'n'); cor(ink); const vl = doc.splitTextToSize(val, L - 60); doc.text(vl, M + 60, y + 1); y += 2.5 + vl.length * 4.6; doc.setDrawColor(lin[0], lin[1], lin[2]); doc.line(M, y, W - M, y); y += 4; }
+
+  y += 4; titulo('Vistorias do contrato');
+  const col = [M + 1, M + 21, M + 45, M + 93, M + 104, M + 116, M + 135, M + 153];
+  const cab = ['Data', 'Vistoria', 'Feita por', 'Itens', 'Iguais', 'Pioraram', 'Faltando', 'Código do laudo'];
+  const cabTab = () => { cab.forEach((t, k) => rotulo(t, col[k], y)); y += 1.8; doc.setDrawColor(ink[0], ink[1], ink[2]); doc.line(M, y, W - M, y); y += 5; };
+  cabTab();
+  for (const v of vs) {
+    precisa(8); const {linhas, ref} = cmp.get(v.id); const k = s => linhas.filter(l => l.sit === s).length;
+    fonte(9.5, 'n'); cor(ink); doc.text(dataBR(quando(v)), col[0], y); doc.text(CURTO[v.tipo], col[1], y); doc.text(doc.splitTextToSize(quem(v), 47)[0], col[2], y); doc.text(String(linhas.length), col[3], y);
+    if (ref) { doc.text(String(k('igual')), col[4], y); const p = k('piorou'), f = k('faltando'); fonte(9.5, p ? 'b' : 'n'); cor(p ? lar : ink); doc.text(String(p), col[5], y); fonte(9.5, f ? 'b' : 'n'); cor(f ? verm : ink); doc.text(String(f), col[6], y); }
+    else { cor(mut); doc.text('-', col[4], y); doc.text('-', col[5], y); doc.text('-', col[6], y); }
+    fonte(7.5, 'n'); cor(ink); doc.text(v.id.toUpperCase(), col[7], y);
+    y += 2.8; doc.setDrawColor(lin[0], lin[1], lin[2]); doc.line(M, y, W - M, y); y += 5;
+  }
+  y -= 1; nota('As periódicas comparam com a vistoria anterior. O encerramento compara com a entrada, referência do contrato com o proprietário. Cada vistoria tem laudo próprio, com todas as fotos; o código acima identifica esse laudo.');
+
+  if (vs.length > 1) {
+    // situação da última vistoria comparada com a entrada
+    const itemImv = id => { for (const c of imv.comodos) { const i = c.itens.find(x => x.id === id); if (i) return i; } return null; };
+    const sits = [];
+    for (const c of ult.comodos) for (const i of c.itens) {
+      const r = (ult.resultados || {})[i.id], a = (ent.resultados || {})[i.id], it = itemImv(i.id);
+      const mudou = it && ((it.substituidoEm && it.substituidoEm > ent.criadaEm && it.substituidoEm <= ult.criadaEm) ? 'substituido' : (it.incluidoEm && it.incluidoEm > ent.criadaEm && it.incluidoEm <= ult.criadaEm) ? 'incluido' : null);
+      sits.push(mudou ? mudou : !r || !r.e ? 'nao_conferido' : !a || !a.e ? 'sem_ref' : (r.q ?? i.qtd) < (a.q ?? i.qtd) ? 'faltando' : ORDEM[r.e] > ORDEM[a.e] ? 'piorou' : 'igual_ou_melhor');
+    }
+    const q = s => sits.filter(x => x === s).length;
+    const caixas = [['Itens hoje', sits.length, null], ['Sem piora', q('igual_ou_melhor'), null], ['Pioraram', q('piorou'), lar], ['Faltando', q('faltando'), verm], ['Inventário', q('incluido') + q('substituido'), null]];
+    y += 4; precisa(22); const cw = (L - 4*4) / 5;
+    caixas.forEach(([t, val, cc], k) => { const x = M + k * (cw + 4); doc.setDrawColor(lin[0], lin[1], lin[2]); doc.roundedRect(x, y, cw, 16, 2, 2); rotulo(t, x + 3, y + 5, cc && val ? cc : mut); fonte(15, 'b'); cor(ink); doc.text(String(val), x + 3, y + 12.5); });
+    y += 21; nota('Situação na ' + (enc ? 'vistoria de encerramento' : nomeTipo(ult).toLowerCase() + ' de ' + dataBR(quando(ult))) + ', comparada com a entrada de ' + dataBR(quando(ent)) + '. "Inventário" conta os itens incluídos ou substituídos depois da entrada.');
+  }
+
+  /* ---------- linha do tempo ---------- */
+  nova(); titulo('Linha do tempo');
+  nota('Vistorias (círculo azul) e mudanças no inventário (círculo laranja), em ordem de data. Itens sem mudança não aparecem.'); y += 3;
+  const ev = vs.map(v => ({d: v.criadaEm, dl: dataBR(quando(v)), v})).concat(mudancas.map(m => ({d: m.data, dl: dataBR(m.data), m})));
+  ev.sort((a, b) => (a.d || '').localeCompare(b.d || ''));
+  const XD = M + 22, XC = M + 27, XT = M + 32, LT = W - M - XT;
+  for (const e of ev) {
+    // monta as linhas do evento antes de desenhar, para saber a altura
+    const blocos = []; // {t, estilo, cor, pills:[...], x}
+    if (e.v) {
+      const v = e.v, {linhas, ref} = cmp.get(v.id);
+      blocos.push({t: nomeTipo(v), estilo: 'b', cor: ink, tam: 10.5});
+      if (!ref) {
+        const est = {}; let nf = 0; for (const l of linhas) { const r = l.agora; if (r && r.e) est[r.e] = (est[r.e] || 0) + 1; nf += (r && r.f || []).length; }
+        blocos.push({t: [linhas.length + ' itens registrados', Object.entries(est).sort((a, b) => b[1] - a[1]).map(([k, x]) => x + ' ' + k).join(', '), nf + ' foto' + (nf === 1 ? '' : 's'), quem(v) + (v.assinatura ? ' (assinada)' : '')].filter(Boolean).join(' · '), estilo: 'n', cor: mut, tam: 8.5});
+      } else {
+        const difs = linhas.filter(l => sitDif(l.sit) || l.sit === 'incluido' || l.sit === 'substituido'); const nd = linhas.filter(l => sitDif(l.sit)).length;
+        blocos.push({t: 'comparada com a ' + nomeTipo(ref).toLowerCase().replace('vistoria ', '') + ' de ' + dataBR(quando(ref)) + ' · ' + (nd ? nd + ' diferença' + (nd === 1 ? '' : 's') : 'nenhuma diferença') + ' · ' + quem(v), estilo: 'n', cor: mut, tam: 8.5});
+        for (const l of difs) {
+          const txt = l.c.nome + ' · ' + l.i.nome + ': ' + (l.mud ? (l.mud.tipo === 'incluido' ? 'incluído em ' : 'substituído em ') + dataBR(l.mud.data) : (l.antes ? estadoTxt(l.i, l.antes) : '-') + ' → ' + estadoTxt(l.i, l.agora)) + (l.agora && l.agora.o && !l.mud ? ' · "' + l.agora.o + '"' : '');
+          blocos.push({t: txt, estilo: 'n', cor: ink, tam: 9, bala: true, pill: ROT[l.sit], pk: l.mud ? 'cinza' : l.sit === 'nao_conferido' ? 'cinza' : l.sit});
+        }
+      }
+    } else {
+      const m = e.m;
+      blocos.push({t: (m.tipo === 'periodo' ? 'Contrato: ' : 'Inventário: ' + (m.comodo ? m.comodo + ' · ' : '')) + m.texto, estilo: 'b', cor: ink, tam: 10});
+    }
+    for (const b of blocos) { fonte(b.tam, b.estilo); b.ls = doc.splitTextToSize(b.t, LT - (b.bala ? 4 : 0) - (b.pill ? 24 : 0)); }
+    const alt = blocos.reduce((s, b) => s + b.ls.length * (b.tam * 0.42 + 0.6), 0) + 5;
+    precisa(Math.min(alt, BASE - TOPO)); const y0 = y;
+    fonte(8.5, 'n'); cor(mut); doc.text(e.dl, XD, y + 0.5, {align: 'right'});
+    const cc = e.v ? acc : lar; doc.setDrawColor(cc[0], cc[1], cc[2]); doc.setLineWidth(0.6); doc.setFillColor(255, 255, 255); doc.circle(XC, y - 1, 1.5, 'FD'); doc.setLineWidth(0.2);
+    for (const b of blocos) {
+      fonte(b.tam, b.estilo); cor(b.cor);
+      b.ls.forEach((s, k) => { precisa(5); const x = XT + (b.bala ? 4 : 0); if (b.bala && k === 0) { doc.text('•', XT + 0.5, y); } doc.text(s, x, y);
+        if (b.pill && k === b.ls.length - 1) { pill(b.pill, x + doc.getTextWidth(s) + 2, y, b.pk); fonte(b.tam, b.estilo); cor(b.cor); }
+        y += b.tam * 0.42 + 0.6; });
+    }
+    y += 4;
+    doc.setDrawColor(lin[0], lin[1], lin[2]); doc.setLineWidth(0.6); if (doc.getCurrentPageInfo().pageNumber && y > y0) doc.line(XC, y0 + 1, XC, Math.min(y - 2, BASE)); doc.setLineWidth(0.2);
+  }
+
+  /* ---------- evolução e fotos dos itens que mudaram ---------- */
+  nova(); titulo('Evolução dos itens que mudaram');
+  const lista = [...itens.values()];
+  if (!lista.length) nota('Nenhum item mudou neste contrato até agora: todos continuam como na entrada.');
+  else {
+    const grupos = []; for (let k = 0; k < vs.length; k += 5) grupos.push(vs.slice(k, k + 5));
+    const cw0 = 58;
+    for (const g of grupos) {
+      const cw = (L - cw0) / g.length; precisa(20);
+      if (grupos.length > 1) { fonte(8.5, 'n'); cor(mut); doc.text('Vistorias ' + (vs.indexOf(g[0]) + 1) + ' a ' + (vs.indexOf(g[g.length - 1]) + 1) + ' de ' + vs.length, M, y); y += 5; }
+      rotulo('Cômodo · item', M + 1, y + 3); g.forEach((v, k) => { rotulo(CURTO[v.tipo], M + cw0 + k * cw, y); rotulo(dCurta(quando(v)), M + cw0 + k * cw, y + 3.6); });
+      y += 5.5; doc.setDrawColor(ink[0], ink[1], ink[2]); doc.line(M, y, W - M, y); y += 5;
+      for (const o of lista) {
+        fonte(9, 'n'); const nl = doc.splitTextToSize(o.comodo + ' · ' + o.nome + (o.qtd > 1 ? ' (' + o.qtd + ')' : ''), cw0 - 3); precisa(nl.length * 4 + 5);
+        cor(ink); doc.text(nl, M + 1, y);
+        g.forEach((v, k) => {
+          const i = noV(v, o.id); const x = M + cw0 + k * cw; const l = cmp.get(v.id).linhas.find(z => z.i.id === o.id);
+          if (!i) { const ant = vs[vs.indexOf(v) - 1]; const saiu = ant && noV(ant, o.id); fonte(9, 'n'); cor(mut); doc.text('-' + (saiu ? ' (retirado)' : ''), x, y); return; }
+          const r = (v.resultados || {})[o.id]; const t = estadoTxt(i, r);
+          const destaque = l && ['piorou', 'faltando', 'mudou'].includes(l.sit) && o.primeira === v;
+          const marca = l && l.mud && o.mud === l.mud && !o['m' + v.id] ? (l.mud.tipo === 'incluido' ? ' (incluído)' : ' (trocado)') : '';
+          const pri = l && l.mud && vs.slice(0, vs.indexOf(v)).every(vv => { const ll = cmp.get(vv.id).linhas.find(z => z.i.id === o.id); return !(ll && ll.mud); });
+          fonte(9, destaque ? 'b' : 'n'); cor(destaque ? (l.sit === 'faltando' ? verm : lar) : ink); doc.text(doc.splitTextToSize(t, cw - 2)[0], x, y);
+          if (pri) { fonte(7.5, 'n'); cor(mut); doc.text(l.mud.tipo === 'incluido' ? 'incluído' : 'trocado', x, y + 3.6); }
+        });
+        y += Math.max(nl.length * 4, 4) + 1.5; doc.setDrawColor(lin[0], lin[1], lin[2]); doc.line(M, y, W - M, y); y += 4.6;
+      }
+      y += 2;
+    }
+    nota('Em destaque, a vistoria em que a mudança apareceu. "-" quando o item não fazia parte do inventário naquela data.');
+
+    y += 4; titulo('Fotos dos itens que mudaram');
+    nota('Até três fotos por item: a de quando ele foi registrado, a da vistoria em que a mudança apareceu e a mais recente. As demais estão nos laudos de cada vistoria.');
+    const bw = (L - 2*5) / 3, bh = bw * 0.72;
+    for (const o of lista) {
+      const comFoto = vs.filter(v => { const r = (v.resultados || {})[o.id]; return r && r.f && r.f.length; });
+      const esc3 = []; const add = v => { if (v && comFoto.includes(v) && !esc3.includes(v)) esc3.push(v); };
+      add(comFoto[0]); add(o.primeira); add(comFoto[comFoto.length - 1]); esc3.sort((a, b) => vs.indexOf(a) - vs.indexOf(b));
+      const fotos = []; for (const v of esc3) { const f = await fotoPDF(((v.resultados || {})[o.id]).f[0]); if (f) fotos.push({f, v}); }
+      // resumo do que aconteceu com o item
+      const comE = vs.filter(v => noV(v, o.id) && ((v.resultados || {})[o.id] || {}).e); const i0 = comE[0], i1 = comE[comE.length - 1];
+      // sequência de estados: só quando o estado (ou a quantidade) muda de uma vistoria para outra
+      const seq = []; let ultT = null;
+      for (const v of comE) { const t = estadoTxt(noV(v, o.id), v.resultados[o.id]); if (t !== ultT) seq.push(t + ' na ' + CURTO[v.tipo].toLowerCase() + ' de ' + dataBR(quando(v))); ultT = t; }
+      let desc = seq.length === 1 && comE.length > 1 ? seq[0].replace(' na ', ' desde a ') : seq.join(' → ');
+      if (o.mud) desc += (desc ? ' · ' : '') + (o.mud.tipo === 'incluido' ? 'incluído' : 'substituído') + ' em ' + dataBR(o.mud.data) + (o.mud.motivo ? ' (' + o.mud.motivo + ')' : '');
+      if (o.retiradoEm) desc += (desc ? ' · ' : '') + 'retirado do inventário antes da ' + CURTO[o.retiradoEm.tipo].toLowerCase() + ' de ' + dataBR(quando(o.retiradoEm));
+      const obs = i1 && i1.resultados[o.id] && i1.resultados[o.id].o; if (obs) desc += ' · "' + obs + '"';
+      fonte(8.5, 'n'); const dl = doc.splitTextToSize(desc, L);
+      precisa(10 + dl.length * 4 + (fotos.length ? bh + 8 : 5));
+      doc.setDrawColor(lin[0], lin[1], lin[2]); doc.line(M, y, W - M, y); y += 5.5;
+      fonte(11, 'b'); cor(ink); doc.text(o.comodo + ' · ' + o.nome + (o.qtd > 1 ? ' (' + o.qtd + ')' : ''), M, y); y += 4.6;
+      fonte(8.5, 'n'); cor(mut); doc.text(dl, M, y); y += dl.length * 4 + 1;
+      if (!fotos.length) { fonte(8.5, 'n'); cor(mut); doc.text('Sem fotos deste item.', M, y + 1); y += 6; continue; }
+      fotos.forEach(({f, v}, k) => { const x = M + k * (bw + 5);
+        doc.setFillColor(236,232,223); doc.rect(x, y, bw, bh, 'F'); const kk = Math.min(bw / f.w, bh / f.h); const w = f.w * kk, h = f.h * kk; doc.addImage(f.u, 'JPEG', x + (bw - w)/2, y + (bh - h)/2, w, h);
+        const r = v.resultados[o.id]; fonte(7.5, 'b'); cor(ink); doc.text(CURTO[v.tipo], x, y + bh + 3.6); const lw = doc.getTextWidth(CURTO[v.tipo]);
+        fonte(7.5, 'n'); cor(mut); doc.text(doc.splitTextToSize(' · ' + estadoTxt(noV(v, o.id), r) + ' · ' + (f.quando ? curto(f.quando) : 'sem data'), bw - lw)[0], x + lw, y + bh + 3.6); });
+      y += bh + 8;
+    }
+  }
+
+  /* ---------- cabeçalho e rodapé em todas as páginas ---------- */
+  const np = doc.getNumberOfPages(); const nome = 'Anexo do histórico';
+  for (let k = 1; k <= np; k++) { doc.setPage(k);
+    doc.setDrawColor(31,42,55); doc.setLineWidth(0.5); doc.line(M, 7, W - M, 7); doc.setLineWidth(0.2);
+    if (emp.logo) { const kk = Math.min(48 / emp.logoW, 13 / emp.logoH); doc.addImage(emp.logo, 'PNG', M, 10, emp.logoW * kk, emp.logoH * kk); }
+    else if (!emp.nome) { doc.setDrawColor(200, 194, 181); doc.setLineDashPattern([1, 1], 0); doc.rect(M, 10, 40, 13); doc.setLineDashPattern([], 0); fonte(7, 'n'); cor(mut); doc.text('logotipo da empresa', M + 20, 17.5, {align: 'center'}); }
+    if (emp.nome) { fonte(12, 'serif'); cor(ink); doc.text(emp.nome, W - M, 15, {align: 'right'}); }
+    if (emp.contato) { fonte(8, 'n'); cor(mut); doc.text(emp.contato, W - M, 20, {align: 'right'}); }
+    else rotulo(nome, W - M - doc.getTextWidth(nome.toUpperCase()) - 4, 20, lar);
+    doc.setDrawColor(lin[0], lin[1], lin[2]); doc.line(M, 25, W - M, 25);
+    doc.line(M, H - 15, W - M, H - 15); fonte(7.5, 'n'); cor(mut);
+    doc.text(imv.nome + ' · ' + nome + ' · contrato ' + n + ' · gerado em ' + dataHoraBR(agora()) + ' · protótipo', M, H - 10.5);
+    doc.text('Página ' + k + ' de ' + np, W - M, H - 10.5, {align: 'right'});
+  }
+  const blob = doc.output('blob');
+  await medir('Anexo do histórico em PDF', blob.size, imv.nome + ' · contrato ' + n + ' · ' + vs.length + ' vistorias · ' + lista.length + ' itens que mudaram · ' + np + ' páginas');
+  baixar(blob, 'anexo-historico-' + slug(imv.nome) + '-contrato' + n + '-' + hojeArq() + '.pdf');
+  toast('Anexo gerado: ' + bytes(blob.size) + ', ' + np + ' páginas.', 5000);
 }
 
 /* ============ Links recebidos (#v= e #r=) ============ */

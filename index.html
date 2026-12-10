@@ -90,6 +90,7 @@ p{margin:0}
 .faixa.am{background:#FCEFC7;border-bottom:1px solid #E2C46B;color:#5A4500}
 .faixa.vm{background:#F9D9D3;border-bottom:1px solid #D88C7E;color:#7A1E12}.faixa.vm .btn{background:#7A1E12;border-color:#7A1E12}
 .sel-cel{display:none}.curto{display:none}
+.sg{border-top:1px solid var(--line);padding:12px 0;display:flex;flex-direction:column;gap:6px}.sg:first-child{border-top:0}
 .sig{position:relative;border:1px solid var(--line);border-radius:8px;background:#fff;height:160px;touch-action:none}.sig canvas{position:absolute;inset:0;width:100%;height:100%}
 .sig .ln{position:absolute;left:16px;right:16px;bottom:34px;border-bottom:1px solid #9AA3AE;pointer-events:none}.sig .hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12px;color:var(--mut);pointer-events:none}
 .cam-ajuda{position:fixed;inset:0;z-index:60;background:rgba(20,26,33,.55);display:flex;align-items:flex-end;justify-content:center}.cam-ajuda.hide{display:none}
@@ -118,7 +119,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-10b';
+const VERSAO_APP = 'p2-11';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -409,7 +410,7 @@ async function permissaoPasta(dir, pedir){ if (!dir) return false; const o = {mo
 async function dadosParaBackup(){
   return { formato: 'vistoria-backup', versao: 1, app: VERSAO_APP, geradoEm: agora(),
     empresa: (await DB.kv('empresa')) || null, modelos: (await DB.kv('modelos')) || [], imoveis: await DB.all('imoveis'), vistorias: await DB.all('vistorias'), medicoes: await DB.all('medicoes'),
-    fotos: (await DB.all('fotos')).map(f => ({id: f.id, w: f.w, h: f.h, origem: f.origem, vistoriaId: f.vistoriaId, criadaEm: f.criadaEm, tiradaEm: f.tiradaEm, fonteData: f.fonteData})) };
+    fotos: (await DB.all('fotos')).map(f => ({id: f.id, tipo: f.tipo, nome: f.nome, w: f.w, h: f.h, origem: f.origem, vistoriaId: f.vistoriaId, criadaEm: f.criadaEm, tiradaEm: f.tiradaEm, fonteData: f.fonteData})) };
 }
 async function fazerBackup(pedir){
   const dir = await DB.kv('backupDir');
@@ -653,17 +654,61 @@ const VIEWS = {
           ${vist.status === 'concluida' ? `<p class="small ok">Vistoria concluída em ${dataBR(vist.concluidaEm)}.</p>` : `<button class="btn btn-o" data-a="concluir" data-vid="${vist.id}" ${pend ? 'disabled' : ''}>Concluir vistoria</button>${pend ? '<p class="small warn">Decida as sugestões antes de concluir.</p>' : '<p class="small mut">Ao concluir, esta vistoria vira a referência da próxima.</p>'}`}</div></aside></div></div></div>`;
   },
 
+  async assinaturas(p){
+    const v = await DB.get('vistorias', p.vid); const imv = await DB.get('imoveis', v.imovelId); const emp = (await DB.kv('empresa')) || {};
+    const ver = versaoDe(v), cod = await codigoLaudo(v), val = assValidas(v); const ss = assinantes(v, imv, emp);
+    const linha = sa => { const a = val.find(x => x.papel === sa.papel); const ant = (v.assinaturas || []).filter(x => x.papel === sa.papel && x.versao !== ver).slice(-1)[0];
+      return `<div class="sg" data-papel="${sa.papel}"><b>${PAPEIS[sa.papel]}</b><span class="small mut">${esc(sa.nome || 'nome não cadastrado')}${a && a.nome && a.nome !== sa.nome ? ' · ' + esc(a.nome) : ''}</span>
+        ${a ? `<span><span class="tag g">${esc(assTexto(a).replace(/^a/, 'A'))}</span></span><div class="linha" style="flex-wrap:wrap">${a.docId ? `<button class="btn btn-l" data-a="abrirDocAss" data-id="${a.docId}">Abrir PDF assinado</button>` : ''}<button class="btn btn-l" data-a="assDesfazer" data-vid="${v.id}" data-id="${a.id}">Desfazer</button></div>`
+        : `<span><span class="tag w">Pendente</span></span>${ant ? `<span class="small mut">Assinou a versão ${ant.versao} em ${assQuando(ant)}. O laudo foi retificado depois e precisa de nova assinatura.</span>` : ''}
+          <div class="linha" style="flex-wrap:wrap"><button class="btn" data-a="ir" data-v="assinarTela" data-vid="${v.id}" data-tipo="${sa.papel}">Assinar na tela agora</button><button class="btn btn-o" data-a="ir" data-v="anexarAss" data-vid="${v.id}" data-tipo="${sa.papel}">Anexar PDF assinado</button>${sa.papel === 'loc' ? `<button class="btn btn-l" data-a="assTirarLoc" data-vid="${v.id}">Tirar</button>` : ''}</div>`}</div>`; };
+    return `${await topo()}<div class="wrap" style="max-width:720px"><div class="pilha">${voltar('carteira', 'Voltar ao imóvel', `data-id="${imv.id}" data-aba="linha"`)}
+      <h1>Assinaturas do laudo</h1><p class="mut">${esc(imv.nome)} · ${esc(nomeTipo(v))} de ${dataBR(v.recebidaEm || v.criadaEm)} · versão ${ver} · código do laudo <b id="cod-laudo">${cod}</b></p>
+      <div class="card pilha" style="gap:0">${ss.map(linha).join('')}
+        ${v.locatario ? '' : `<div class="sg"><span class="small mut">Para quando o laudo também serve de vistoria de entrada ou saída da locação.</span><div class="linha" style="flex-wrap:wrap"><input id="as-loc" placeholder="Nome do(a) locatário(a)" style="flex:1;min-width:200px;padding:10px;border:1px solid var(--line);border-radius:8px"><button class="btn btn-l" data-a="assIncluirLoc" data-vid="${v.id}">+ Incluir locatário(a)</button></div></div>`}</div>
+      <div class="card pilha"><h3>Assinar fora do app</h3><span class="small mut">Pelo gov.br, por outra plataforma de assinatura ou no papel. O PDF já sai com as assinaturas feitas na tela. Depois, anexe o arquivo assinado aqui.</span>
+        <div class="linha" style="flex-wrap:wrap"><button class="btn" data-a="ir" data-v="enviarProp" data-vid="${v.id}" data-tipo="assinatura">Pedir assinatura ao proprietário</button><button class="btn btn-l" data-a="laudo" data-vid="${v.id}">Baixar PDF para assinar</button></div>
+        <span class="small mut">"Pedir assinatura" abre o envio com a mensagem que explica como assinar pelo gov.br (assinador.iti.br). A assinatura gov.br pode ser conferida no validador oficial do ITI (validar.iti.gov.br).</span></div>
+      <div class="aviso info small">Assinatura é opcional. Mesmo sem ela, a ciência e o prazo da cláusula continuam valendo. Se o laudo for retificado, as assinaturas ficam com a versão ${ver} e o app pede de novo para a versão seguinte.</div></div></div>`;
+  },
+  async assinarTela(p){
+    const v = await DB.get('vistorias', p.vid); const imv = await DB.get('imoveis', v.imovelId); const emp = (await DB.kv('empresa')) || {};
+    const papel = PAPEIS[p.tipo] ? p.tipo : 'prop'; const sa = assinantes(v, imv, emp).find(x => x.papel === papel) || {};
+    const nome = papel === 'adm' ? '' : sa.nome || '';
+    return `${await topo()}<div class="wrap" style="max-width:560px"><div class="pilha">${voltar('assinaturas', 'Assinaturas', `data-vid="${v.id}"`)}
+      <h1>Assinar na tela</h1><p class="mut">${PAPEIS[papel]} · laudo da ${esc(nomeTipo(v).toLowerCase())} · versão ${versaoDe(v)} · ${await codigoLaudo(v)}</p>
+      <label class="campo">${papel === 'adm' ? 'Nome de quem assina pela administradora' : 'Nome completo'}<input id="ass-nome" value="${esc(nome)}"></label>
+      <label class="linha card" style="gap:10px;align-items:flex-start"><input type="checkbox" id="ass-ok" style="width:22px;height:22px;flex:none;margin-top:2px"><span>${esc(await declAss(v, imv, emp, papel))}</span></label>
+      <div><div class="linha" style="justify-content:space-between;margin-bottom:6px"><span class="small mut">Assine com o dedo ou com o mouse</span><button class="btn btn-l" data-a="assLimpar" data-vid="${v.id}" data-tipo="${papel}">Limpar</button></div>
+        <div class="sig"><canvas id="ass-canvas"></canvas><div class="ln"></div><div class="hint" id="ass-hint">Assine aqui</div></div></div>
+      <div><button class="btn" data-a="salvarAssTela" data-vid="${v.id}" data-tipo="${papel}">Salvar assinatura</button></div>
+      <p class="small mut">Para quando a pessoa está junto: no escritório, na entrega das chaves ou na vistoria. O app guarda a imagem, o nome, a data e a hora e o código do laudo. É assinatura eletrônica simples, sem certificado digital, e o laudo informa isso.</p></div></div>`;
+  },
+  async anexarAss(p){
+    const v = await DB.get('vistorias', p.vid); const imv = await DB.get('imoveis', v.imovelId); const emp = (await DB.kv('empresa')) || {};
+    const val = assValidas(v); const ss = assinantes(v, imv, emp).filter(sa => !val.some(a => a.papel === sa.papel));
+    const fm = (k, t) => `<label class="linha" style="gap:10px;padding:8px 0;border-top:1px solid var(--line)"><input type="radio" name="aa-forma" value="${k}" ${k === 'govbr' ? 'checked' : ''} style="width:20px;height:20px">${t}</label>`;
+    return `${await topo()}<div class="wrap" style="max-width:560px"><div class="pilha">${voltar('assinaturas', 'Assinaturas', `data-vid="${v.id}"`)}
+      <h1>Anexar PDF assinado</h1><p class="mut">Laudo da ${esc(nomeTipo(v).toLowerCase())} · versão ${versaoDe(v)} · ${await codigoLaudo(v)}</p>
+      <div class="card pilha"><b>Quem assinou neste arquivo</b>${ss.map(sa => `<label class="linha" style="gap:10px"><input type="checkbox" class="aa-quem" value="${sa.papel}" ${sa.papel === p.tipo ? 'checked' : ''} style="width:20px;height:20px">${esc(sa.nome || PAPEIS[sa.papel])} · ${PAPEIS[sa.papel].toLowerCase()}</label>`).join('')}</div>
+      <div class="card pilha" style="gap:0"><b style="margin-bottom:6px">Como foi assinado</b>${fm('govbr', 'gov.br')}${fm('plataforma', 'Outra plataforma (Clicksign, D4Sign, DocuSign…)')}${fm('papel', 'No papel, digitalizado')}
+        <label class="campo" style="max-width:220px;margin-top:8px">Data da assinatura<input type="date" id="aa-dia" value="${diaLocal()}"></label></div>
+      <div class="card pilha"><label class="campo">Arquivo PDF assinado<input type="file" id="aa-arq" accept="application/pdf,.pdf"></label></div>
+      <div><button class="btn" data-a="salvarAnexoAss" data-vid="${v.id}">Guardar com o laudo</button></div>
+      <p class="small mut">O app guarda o PDF assinado junto do laudo (entra no backup) e registra na linha do tempo. Ele não confere a assinatura por dentro: a do gov.br pode ser conferida no validador oficial do ITI (validar.iti.gov.br).</p></div></div>`;
+  },
   async enviarProp(p){
     const v = await DB.get('vistorias', p.vid); const imv = await DB.get('imoveis', v.imovelId); const cfg = await cfgLaudo(); const emp = (await DB.kv('empresa')) || {};
-    if (!ENV || ENV.vid !== v.id) ENV = {vid: v.id, laudo: true, anexo: v.tipo === 'encerramento', canal: 'whats', retif: !!p.retif, etapa: 'form', msg: null, assunto: null};
+    const pedeAss = p.tipo === 'assinatura';
+    if (!ENV || ENV.vid !== v.id || !!ENV.ass !== pedeAss) ENV = {vid: v.id, laudo: true, anexo: pedeAss ? false : v.tipo === 'encerramento', canal: 'whats', retif: pedeAss ? false : !!p.retif, ass: pedeAss, etapa: 'form', msg: null, assunto: null};
     const ct = contatoProp(imv); const prazoAte = somaDias(diaLocal(), cfg.prazo);
-    const m = mensagemEnvio(imv, v, {canal: ENV.canal, laudo: ENV.laudo, anexo: ENV.anexo, retif: ENV.retif, prazoAte, prazoDias: cfg.prazo, emp});
+    const m = mensagemEnvio(imv, v, {canal: ENV.canal, laudo: ENV.laudo, anexo: ENV.anexo, retif: ENV.retif, ass: ENV.ass, prazoAte, prazoDias: cfg.prazo, emp});
     const msg = ENV.msg != null ? ENV.msg : m.texto, assunto = ENV.assunto != null ? ENV.assunto : m.assunto;
     const nAnexo = vistoriasDe(imv.id, ctDe(v)).filter(x => x.status === 'concluida').length;
     const ck = (k, t, s) => `<label class="linha" style="gap:10px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)"><input type="checkbox" data-c="envSel" data-k="${k}" ${ENV[k] ? 'checked' : ''} style="width:20px;height:20px;margin-top:2px"><span><b>${t}</b><br><span class="small mut">${s}</span></span></label>`;
     return `${await topo()}<div class="wrap" style="max-width:720px"><div class="pilha">${voltar('carteira', 'Voltar ao imóvel', `data-id="${imv.id}" data-aba="linha"`)}
-      <h1>Enviar ao proprietário</h1><p class="mut">${esc(imv.nome)} · ${esc(nomeTipo(v))} de ${dataBR(v.recebidaEm || v.criadaEm)}${versaoDe(v) > 1 ? ' · laudo versão ' + versaoDe(v) : ''}</p>
-      ${!cfg.clausulaOk && !ALERTA_ADIADO && ENV.etapa !== 'conf' ? `<div class="aviso pilha" id="alerta-clausula" style="gap:8px"><b>O prazo só vale como aceite se o contrato prever isso</b><span class="small">Para o silêncio do proprietário valer como aceite do laudo, o contrato de administração deve ter uma cláusula com essa regra e o mesmo prazo de ${cfg.prazo} dias. O app traz um modelo para você adaptar.</span>
+      <h1>${ENV.ass ? 'Pedir assinatura ao proprietário' : 'Enviar ao proprietário'}</h1><p class="mut">${esc(imv.nome)} · ${esc(nomeTipo(v))} de ${dataBR(v.recebidaEm || v.criadaEm)}${versaoDe(v) > 1 ? ' · laudo versão ' + versaoDe(v) : ''}</p>
+      ${!cfg.clausulaOk && !ALERTA_ADIADO && ENV.etapa !== 'conf' ? `<div class="aviso pilha" id="alerta-clausula" style="gap:8px"><b>O prazo precisa estar no contrato</b><span class="small">Para a falta de resposta do proprietário ser registrada como ausência de objeção, o contrato de administração deve ter uma cláusula com essa regra e o mesmo prazo de ${cfg.prazo} dias. O app traz um modelo para você adaptar.</span>
         ${ENV.verClausula ? `<pre style="white-space:pre-wrap;font:inherit;font-size:13.5px;line-height:1.5;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;margin:0">${esc(modeloClausula(cfg))}</pre><span class="small mut">${esc(AVISO_CLAUSULA)}</span>` : ''}
         <div class="linha" style="flex-wrap:wrap"><button class="btn btn-o" data-a="${ENV.verClausula ? 'copiarClausula' : 'clausulaVer'}">${ENV.verClausula ? 'Copiar cláusula' : 'Ver modelo'}</button><button class="btn btn-l" data-a="clausulaOk">Já tenho a cláusula</button><button class="btn btn-l" data-a="clausulaDepois">Lembrar depois</button></div></div>` : ''}
       ${ENV.etapa === 'passos' ? passosEnvio(ENV, ct) : ''}
@@ -761,14 +806,14 @@ const VIEWS = {
         <p class="small mut">Use PNG com fundo transparente ou JPG. De preferência horizontal.</p>
         <div><button class="btn" data-a="salvarEmpresa">Salvar dados da empresa</button></div></div>
       <div class="card pilha"><h3>Laudo e envio ao proprietário</h3><p class="small mut">A última página do laudo traz a assinatura do vistoriador e um quadro de ciência com o prazo para o proprietário se manifestar. O prazo também vai na mensagem de envio.</p>
-        <label class="campo" style="max-width:260px">Prazo para manifestação (dias)<input id="lc-prazo" type="number" min="1" value="${lcfg.prazo}"></label>
+        <div class="linha" style="flex-wrap:wrap;align-items:flex-end"><label class="campo" style="max-width:260px">Prazo para manifestação (dias corridos)<input id="lc-prazo" type="number" min="1" value="${lcfg.prazo}"></label><label class="campo" style="max-width:300px">Prazo para a administradora responder (dias corridos)<input id="lc-resp" type="number" min="1" value="${lcfg.prazoResp}"></label></div>
         <label class="campo">Texto da ciência (use {prazo} para o número de dias)<textarea id="lc-texto" rows="3" placeholder="${esc(CIENCIA_PADRAO)}">${esc(lcfg.texto)}</textarea></label>
-        <label class="linha" style="gap:8px"><input type="checkbox" id="lc-linhas" ${lcfg.linhas ? 'checked' : ''} style="width:20px;height:20px"> Incluir linhas para assinatura da administradora e do proprietário</label>
+        <label class="linha" style="gap:8px"><input type="checkbox" id="lc-linhas" ${lcfg.linhas ? 'checked' : ''} style="width:20px;height:20px"> Incluir linhas em branco para assinar à mão (administradora e proprietário)</label><p class="small mut">Para assinar na tela ou anexar um PDF assinado (gov.br, outra plataforma ou papel), use o botão "Assinaturas" de cada vistoria concluída.</p>
         <label class="campo" style="max-width:360px">Nº da cláusula no seu contrato de administração (opcional)<input id="lc-clausula" value="${esc(lcfg.clausulaNum)}" placeholder="Ex.: 9ª"></label>
         <p class="small mut">Preenchido, o quadro de ciência do laudo passa a dizer "Conforme a cláusula ${esc(lcfg.clausulaNum || '9ª')} do contrato de administração…".</p>
         <div><button class="btn" data-a="salvarLaudoCfg">Salvar ajustes do laudo</button></div>
         <div class="pilha" id="modelo-clausula" style="border-top:1px solid var(--line);padding-top:12px;gap:8px"><h3>Modelo de cláusula para o contrato de administração</h3>
-          <p class="small">Para o silêncio do proprietário valer como aceite, o contrato de administração deve prever essa regra, com o mesmo prazo do laudo. Os trechos entre colchetes você completa.</p>
+          <p class="small">Para a falta de resposta do proprietário ser registrada como ausência de objeção, o contrato de administração deve prever essa regra, com os mesmos prazos dos Ajustes acima. O número da cláusula sai do campo acima.</p>
           <div class="aviso small">${esc(AVISO_CLAUSULA)}</div>
           <pre id="txt-clausula" style="white-space:pre-wrap;font:inherit;font-size:14px;line-height:1.5;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin:0">${esc(modeloClausula(lcfg))}</pre>
           <div class="linha"><button class="btn btn-o" data-a="copiarClausula">Copiar cláusula</button>${lcfg.clausulaOk ? '<span class="small ok">Você marcou que o seu contrato já tem a cláusula.</span>' : '<button class="btn btn-l" data-a="clausulaOk">Meu contrato já tem a cláusula</button>'}</div></div></div>
@@ -899,8 +944,9 @@ function progresso(t){ let total = 0, feitos = 0, fotos = 0; for (const c of t.p
 
 /* ============ Envio ao proprietário, manifestação e retificação (p2-08) ============ */
 const MEIOS = ['WhatsApp', 'E-mail', 'Telefone', 'Pessoalmente', 'Outro'];
-const CIENCIA_PADRAO = 'Se não concordar com algum item, manifeste-se por escrito à administradora em até {prazo} dias do recebimento, indicando o cômodo e o item. Passado esse prazo sem manifestação, o laudo será considerado aceito.';
-async function cfgLaudo(){ const c = Object.assign({prazo: 15, texto: '', linhas: false, clausulaNum: '', clausulaOk: false}, (await DB.kv('laudoCfg')) || {}); c.prazo = Math.max(1, parseInt(c.prazo, 10) || 15); return c; }
+const CIENCIA_PADRAO = 'Se não concordar com algum item, manifeste-se por escrito à administradora em até {prazo} dias corridos do envio deste laudo, indicando o cômodo e o item. A falta de manifestação nesse prazo será registrada como ausência de objeção, sem prejuízo do direito de apontar erros ou defeitos que não podiam ser vistos na vistoria.';
+const CIENCIA_ANTIGA = 'Se não concordar com algum item, manifeste-se por escrito à administradora em até {prazo} dias do recebimento, indicando o cômodo e o item. Passado esse prazo sem manifestação, o laudo será considerado aceito.';
+async function cfgLaudo(){ const c = Object.assign({prazo: 15, prazoResp: 10, texto: '', linhas: false, clausulaNum: '', clausulaOk: false}, (await DB.kv('laudoCfg')) || {}); c.prazo = Math.max(1, parseInt(c.prazo, 10) || 15); c.prazoResp = Math.max(1, parseInt(c.prazoResp, 10) || 10); if (c.texto === CIENCIA_ANTIGA) c.texto = ''; return c; }
 // Número por extenso (1 a 999), para o prazo da cláusula: "15 (quinze)".
 function extenso(n){ n = parseInt(n, 10); if (!(n > 0 && n < 1000)) return String(n);
   const U = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'catorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
@@ -910,13 +956,31 @@ function extenso(n){ n = parseInt(n, 10); if (!(n > 0 && n < 1000)) return Strin
   if (n === 100) return 'cem'; const c = Math.floor(n / 100), r = n % 100; return [c ? C[c] : '', r ? ate99(r) : ''].filter(Boolean).join(' e '); }
 // Rascunho da cláusula para o contrato de administração (para revisão de advogado).
 function modeloClausula(cfg){
-  const n = (cfg.clausulaNum || '').trim() || '[nº]'; const k = n.replace(/[ªº°]$/, '');
-  return [`CLÁUSULA ${n} – DAS VISTORIAS E DA CIÊNCIA DOS LAUDOS`,
-    `${k}.1. A ADMINISTRADORA realizará vistoria de entrada no início deste contrato, vistorias periódicas [periodicidade] e vistoria de encerramento ao seu término. O estado e o inventário do imóvel serão registrados em laudo com fotografias.`,
-    `${k}.2. Os laudos serão enviados ao(à) PROPRIETÁRIO(A), em arquivo PDF, pelo WhatsApp [número] e/ou pelo e-mail [e-mail]. O(A) PROPRIETÁRIO(A) declara que esses contatos são seus e se obriga a comunicar qualquer alteração.`,
-    `${k}.3. O(A) PROPRIETÁRIO(A) terá o prazo de ${cfg.prazo} (${extenso(cfg.prazo)}) dias corridos, contados do recebimento, para se manifestar por escrito sobre qualquer divergência, indicando o cômodo e o item. Considera-se recebido o laudo na data do envio pelos contatos indicados.`,
-    `${k}.4. Passado esse prazo sem manifestação, o laudo será considerado aceito pelo(a) PROPRIETÁRIO(A), nos termos do art. 111 do Código Civil. Fica ressalvada a prova de vícios que não pudessem ser percebidos pelo exame do laudo e das fotografias.`,
-    `${k}.5. Se a manifestação for procedente, a ADMINISTRADORA emitirá laudo retificado, manterá a versão original arquivada e o reenviará ao(à) PROPRIETÁRIO(A). O prazo será reaberto somente para os itens retificados.`].join('\n\n'); }
+  const n = (cfg.clausulaNum || '').trim() || '[nº]';
+  return [`CLÁUSULA ${n} – DAS VISTORIAS, DO ENVIO DOS LAUDOS E DO PRAZO PARA MANIFESTAÇÃO`,
+    `A ADMINISTRADORA poderá realizar ou contratar a realização de vistorias no imóvel objeto deste contrato, inclusive as de entrada, periódicas e de encerramento, elaborando os respectivos laudos, acompanhados de registros fotográficos, que serão encaminhados ao PROPRIETÁRIO por meio eletrônico, inclusive WhatsApp ou correio eletrônico, utilizando-se os contatos informados neste instrumento ou posteriormente atualizados. O laudo da vistoria de entrada servirá de referência do estado do imóvel para as vistorias seguintes.`,
+    `§ 1º. O PROPRIETÁRIO declara estar ciente e concordar com a utilização dos meios eletrônicos acima indicados para o recebimento dos laudos de vistoria, comprometendo-se a manter seus dados de contato atualizados e a comunicar por escrito qualquer alteração. Enquanto não comunicada a alteração, consideram-se válidos os contatos informados.`,
+    `§ 2º. O PROPRIETÁRIO terá o prazo de ${cfg.prazo} (${extenso(cfg.prazo)}) dias corridos para apresentar eventuais observações, divergências ou solicitações de retificação, contado da data do envio do laudo aos contatos indicados no § 1º, salvo se o PROPRIETÁRIO demonstrar que não o recebeu por motivo alheio à sua vontade.`,
+    `§ 3º. A ausência de manifestação no prazo estabelecido será registrada pela ADMINISTRADORA como ausência de objeção ao conteúdo do laudo para fins de conclusão da etapa administrativa de conferência, observadas as circunstâncias do caso concreto e a legislação aplicável.`,
+    `§ 4º. A ausência de manifestação não representará renúncia ao direito de questionar erros materiais, omissões, informações incorretas ou defeitos não identificáveis na ocasião da vistoria, nem implicará reconhecimento automático de responsabilidade por danos ou obrigações financeiras.`,
+    `§ 5º. Havendo manifestação fundamentada do PROPRIETÁRIO, a ADMINISTRADORA analisará os apontamentos e responderá em até ${cfg.prazoResp} (${extenso(cfg.prazoResp)}) dias corridos, providenciando, quando cabível, a retificação do documento, preservando-se o histórico das versões anteriormente emitidas. Reenviado o laudo retificado, o prazo do § 2º será reaberto somente quanto aos itens retificados.`,
+    `§ 6º. O PROPRIETÁRIO poderá manifestar sua concordância expressamente, inclusive por resposta eletrônica, assinatura manuscrita ou assinatura eletrônica, ficando o respectivo registro associado ao laudo correspondente.`,
+    `§ 7º. Os procedimentos desta cláusula não afastam o direito de manifestação dos demais interessados na relação locatícia, especialmente do LOCATÁRIO, quando o laudo for utilizado para demonstrar as condições de entrada ou saída do imóvel.`].join('\n\n'); }
+/* ---- Assinaturas do laudo (p2-11): na tela ou PDF assinado fora do app ---- */
+const PAPEIS = {adm: 'Administradora', prop: 'Proprietário(a)', loc: 'Locatário(a)'};
+const FORMAS = {tela: 'na tela', govbr: 'pelo gov.br', plataforma: 'em plataforma de assinatura', papel: 'no papel'};
+async function codigoLaudo(v){ const h = (await sha256hex(new TextEncoder().encode(v.id + ':' + versaoDe(v)))).slice(0, 8).toUpperCase(); return h.slice(0, 4) + '-' + h.slice(4); }
+const assValidas = v => (v.assinaturas || []).filter(a => a.versao === versaoDe(v));
+const assQuando = a => a.forma === 'tela' ? dataHoraBR(a.em) : dataDia(a.dia);
+const assTexto = a => (a.forma === 'tela' ? 'assinou na tela em ' : 'assinou ' + FORMAS[a.forma] + ' em ') + assQuando(a);
+function assinantes(v, imv, emp){ const l = [{papel: 'adm', nome: (emp && emp.nome) || 'Administradora'}, {papel: 'prop', nome: contratoInfo(imv, ctDe(v)).proprietario || ''}];
+  if (v.locatario) l.push({papel: 'loc', nome: v.locatario}); return l; }
+function selaAss(v){ const n = 2 + (v.locatario ? 1 : 0); const val = assValidas(v); if (!(v.assinaturas || []).length) return null;
+  const falta = ['adm', 'prop', 'loc'].slice(0, n).filter(k => !val.some(a => a.papel === k)).map(k => ({adm: 'a administradora', prop: 'o proprietário', loc: 'o locatário'})[k]);
+  return falta.length ? {cls: 'w', txt: 'Assinaturas: ' + (n - falta.length) + ' de ' + n + ' · falta' + (falta.length > 1 ? 'm ' : ' ') + falta.join(' e ')} : {cls: 'g', txt: 'Assinado por todos (versão ' + versaoDe(v) + ')'}; }
+async function declAss(v, imv, emp, papel){ const tipo = nomeTipo(v).toLowerCase(), d = dataBR(v.recebidaEm || v.criadaEm), cod = await codigoLaudo(v);
+  const ref = `o laudo da ${tipo} do ${imv.nome} de ${d} (versão ${versaoDe(v)}, código ${cod})`;
+  return papel === 'adm' ? `Confirmo, em nome de ${(emp && emp.nome) || 'a administradora'}, o conteúdo d${ref.slice(1)}.` : `Li ${ref} e concordo com o estado e o inventário registrados.`; }
 const AVISO_CLAUSULA = 'Modelo para orientação, não é parecer jurídico. Peça a um advogado para revisar o texto, o prazo e a forma de contar o prazo antes de usar no contrato.';
 let ALERTA_ADIADO = false; // "Lembrar depois" vale até fechar o app
 const somaDias = (dia, n) => { const d = new Date(dia + 'T12:00'); d.setDate(d.getDate() + n); return diaLocal(d.toISOString()); };
@@ -929,8 +993,9 @@ function situacaoEnvio(v){
   const e = (v.envios || []).slice(-1)[0]; if (!e) return null;
   const ms = (v.manifestacoes || []);
   if (ms.some(m => m.status === 'aberta')) return {cls: 'w', txt: 'Manifestação em aberto', aguarda: true};
+  const ap = assValidas(v).find(a => a.papel === 'prop'); if (ap) return {cls: 'g', txt: 'Assinado pelo proprietário em ' + dataDia(ap.dia)};
   if (v.confirmacao && v.confirmacao.dia >= e.dia) return {cls: 'g', txt: 'Confirmado pelo proprietário em ' + dataDia(v.confirmacao.dia)};
-  if (diaLocal() > e.prazoAte) return ms.some(m => m.dia >= e.dia) ? {cls: 'b', txt: 'Prazo encerrado · manifestação respondida'} : {cls: 'g', txt: 'Aceito sem manifestação'};
+  if (diaLocal() > e.prazoAte) return ms.some(m => m.dia >= e.dia) ? {cls: 'b', txt: 'Prazo encerrado · manifestação respondida'} : {cls: 'g', txt: 'Sem objeção no prazo'};
   return {cls: 'w', txt: (v.tipo === 'entrada' ? 'Aguardando confirmação até ' : 'Prazo para manifestação até ') + dataDia(e.prazoAte), aguarda: true};
 }
 const descRet = (it, sep) => it.incluido ? 'incluído na vistoria (' + (it.depois.e || '-') + (it.qtd > 1 ? ', ' + (it.depois.q ?? it.qtd) : '') + ')'
@@ -948,11 +1013,16 @@ function mensagemEnvio(imv, v, o){
   const ps = [W ? 'Olá' + (nome ? ', ' + nome : '') + ', tudo bem?' : 'Olá' + (nome ? ', ' + nome : '') + ','];
   const ret = o.retif ? (v.retificacoes || []).slice(-1)[0] : null;
   const responda = W ? 'é só responder aqui' : 'responda a este e-mail';
-  if (ret) {
+  if (o.ass) {
+    const tipoA = v.tipo === 'entrada' ? 'vistoria de entrada' : v.tipo === 'encerramento' ? 'vistoria de encerramento' : 'vistoria periódica';
+    ps.push((W ? 'Segue' : 'Segue em anexo') + ' o laudo da ' + b(tipoA) + ' do ' + b(imvN) + (versaoDe(v) > 1 ? ' (versão ' + versaoDe(v) + ')' : '') + ' para a sua assinatura.');
+    ps.push('Para assinar pelo gov.br:\n1. Entre em assinador.iti.br com a sua conta gov.br (nível prata ou ouro).\n2. Envie o PDF, escolha onde vai a assinatura e assine.\n3. Baixe o arquivo assinado e ' + (W ? 'me devolva por aqui.' : 'responda a este e-mail com ele anexado.'));
+    ps.push('Se preferir, pode só responder "De acordo" ou indicar o que não confere até ' + b(prazo) + ', dizendo o cômodo e o item.');
+  } else if (ret) {
     ps.push('Conforme ' + (ret.manifId ? 'sua manifestação' : 'nossa revisão') + ', corrigimos o laudo da ' + b(tipoTxt) + ' do ' + b(imvN) + ', feita em ' + dV + '. ' + (o.laudo ? 'Segue a ' + b('versão ' + versaoDe(v)) + ', com a correção destacada na primeira página:' : 'A correção:')
       + '\n' + ret.itens.map(it => li + it.comodo + ' · ' + it.nome + ': ' + descRet(it, ', ')).join('\n'));
     if (o.anexo) ps.push('Junto vai o histórico do contrato atualizado.');
-    ps.push('Se ainda houver algum ponto, ' + responda + ' até ' + b(prazo) + '. Sem resposta até essa data, consideramos o laudo aceito.');
+    ps.push('Se ainda houver algum ponto, ' + responda + ' até ' + b(prazo) + '. Sem resposta até essa data, registraremos que não há objeção ao laudo.');
   } else if (!o.laudo) {
     ps.push((W ? 'Segue' : 'Segue em anexo') + ' o ' + b('histórico do contrato') + ' do ' + b(imvN) + ', com todas as vistorias até agora e as mudanças no inventário.');
     ps.push('Se não concordar com algum ponto, ' + responda + ' até ' + b(prazo) + ', indicando o cômodo e o item.');
@@ -967,7 +1037,7 @@ function mensagemEnvio(imv, v, o){
         : ' Encontramos ' + b(difs.length + ' diferenças') + ', que estão destacadas na primeira página do laudo.';
       if (o.anexo && W) p1 += ' Junto vai o histórico do contrato, com todas as vistorias até agora.';
       ps.push(p1);
-      ps.push(W ? 'Se não concordar com algum item, é só responder aqui até ' + b(prazo) + '.' : 'Se não concordar com algum item, responda a este e-mail até ' + prazo + ' (' + o.prazoDias + ' dias do envio), indicando o cômodo e o item. Sem manifestação até essa data, o laudo será considerado aceito.');
+      ps.push(W ? 'Se não concordar com algum item, é só responder aqui até ' + b(prazo) + '.' : 'Se não concordar com algum item, responda a este e-mail até ' + prazo + ' (' + o.prazoDias + ' dias do envio), indicando o cômodo e o item. Sem manifestação até essa data, registraremos que não há objeção ao laudo.');
     } else if (v.tipo === 'entrada') {
       const nF = Object.values(v.resultados || {}).reduce((s, r) => s + (r.f || []).length, 0);
       const nI = v.comodos.reduce((s, c) => s + c.itens.length, 0), nC = v.comodos.length;
@@ -980,22 +1050,22 @@ function mensagemEnvio(imv, v, o){
       else if (regs.length <= 5) p2 += ', principalmente os itens que já estavam em estado ' + b(estTxt) + ':\n' + regs.map(x => li + x.c.nome + ' · ' + x.i.nome + (estTxt.includes(' ou ') ? ' (' + x.e + ')' : '')).join('\n') + (W ? '' : '\n' + li + 'e se a lista de itens está completa.');
       else p2 += '. ' + regs.length + ' itens já estavam em estado Regular ou Ruim (veja na primeira página do laudo).';
       ps.push(p2);
-      ps.push(W ? 'Se estiver tudo certo, responda ' + b('"De acordo"') + '. Se algum item estiver diferente do que você conhece, ou se faltar alguma coisa na lista, avise até ' + b(prazo) + ' (' + o.prazoDias + ' dias), indicando o cômodo e o item. Sem resposta até essa data, consideramos o laudo aceito.'
-        : 'Se estiver tudo certo, responda a este e-mail com "De acordo". Se algum item estiver diferente do que você conhece, ou faltar algo na lista, informe até ' + prazo + ' (' + o.prazoDias + ' dias do envio), indicando o cômodo e o item. Sem manifestação até essa data, o laudo será considerado aceito.');
+      ps.push(W ? 'Se estiver tudo certo, responda ' + b('"De acordo"') + '. Se algum item estiver diferente do que você conhece, ou se faltar alguma coisa na lista, avise até ' + b(prazo) + ' (' + o.prazoDias + ' dias), indicando o cômodo e o item. Sem resposta até essa data, registraremos que não há objeção ao laudo.'
+        : 'Se estiver tudo certo, responda a este e-mail com "De acordo". Se algum item estiver diferente do que você conhece, ou faltar algo na lista, informe até ' + prazo + ' (' + o.prazoDias + ' dias do envio), indicando o cômodo e o item. Sem manifestação até essa data, registraremos que não há objeção ao laudo.');
     } else {
       if (o.anexo && W) p1 += ' Junto vai o ' + b('histórico do contrato') + ', com todas as vistorias e o que mudou desde a entrada.';
       ps.push(p1);
       if (!W) { const p = linhas.filter(l => l.sit === 'piorou').length, f = linhas.filter(l => l.sit === 'faltando').length;
         ps.push('Na comparação com a entrada, ' + (!p && !f ? 'nenhum item piorou nem está faltando.' : [p && (p + (p === 1 ? ' item piorou' : ' itens pioraram')), f && (f + (f === 1 ? ' está faltando' : ' estão faltando'))].filter(Boolean).join(' e ') + '. Os detalhes e as fotos estão na primeira página do laudo.')); }
-      ps.push(W ? 'Se não concordar com algum item, é só responder aqui até ' + b(prazo) + ' (' + o.prazoDias + ' dias), dizendo o cômodo e o item. Sem resposta até essa data, consideramos o laudo aceito.'
-        : 'Se não concordar com algum item, responda a este e-mail até ' + prazo + ' (' + o.prazoDias + ' dias do envio), indicando o cômodo e o item. Sem manifestação até essa data, o laudo será considerado aceito.');
+      ps.push(W ? 'Se não concordar com algum item, é só responder aqui até ' + b(prazo) + ' (' + o.prazoDias + ' dias), dizendo o cômodo e o item. Sem resposta até essa data, registraremos que não há objeção ao laudo.'
+        : 'Se não concordar com algum item, responda a este e-mail até ' + prazo + ' (' + o.prazoDias + ' dias do envio), indicando o cômodo e o item. Sem manifestação até essa data, registraremos que não há objeção ao laudo.');
     }
   }
   const emp = o.emp || {};
   const fim = W ? [v.tipo === 'entrada' && !ret ? 'Obrigado!' : v.tipo === 'encerramento' ? 'Qualquer dúvida, estou à disposição.' : '', emp.nome, emp.contato].filter(Boolean).join('\n')
                 : ['Atenciosamente,', emp.nome, emp.contato].filter(Boolean).join('\n');
   if (fim) ps.push(fim);
-  const assunto = imv.nome + ' - ' + (ret ? 'Laudo de ' + tipoTxt.replace('vistoria ', '') + ' corrigido (versão ' + versaoDe(v) + ')' : !o.laudo ? 'Histórico do contrato' : v.tipo === 'entrada' ? 'Laudo de entrada de ' + dV + ' (referência do contrato)' : v.tipo === 'encerramento' ? 'Laudo de encerramento de ' + dV : 'Laudo da vistoria periódica de ' + dV);
+  const assunto = imv.nome + ' - ' + (o.ass ? 'Laudo para assinatura' : ret ? 'Laudo de ' + tipoTxt.replace('vistoria ', '') + ' corrigido (versão ' + versaoDe(v) + ')' : !o.laudo ? 'Histórico do contrato' : v.tipo === 'entrada' ? 'Laudo de entrada de ' + dV + ' (referência do contrato)' : v.tipo === 'encerramento' ? 'Laudo de encerramento de ' + dV : 'Laudo da vistoria periódica de ' + dV);
   return {texto: ps.join('\n\n'), assunto};
 }
 
@@ -1004,9 +1074,10 @@ function eventosVistoria(imv, v){
   const ev = [{d: v.criadaEm, h: eventoVistoria(imv, v)}];
   const envios = v.envios || []; const sit = situacaoEnvio(v);
   envios.forEach((e, k) => { const ult = k === envios.length - 1;
-    ev.push({d: e.em, dl: dataBR(e.em), h: `<b>${k ? 'Reenviado' : 'Enviado'} ao proprietário</b><span class="small mut">${dataHoraBR(e.em)} · ${esc(e.meio)} · ${e.oque.map(x => x === 'laudo' ? 'laudo' + (e.versao > 1 ? ' versão ' + e.versao : '') : 'anexo do histórico').join(' + ')}</span>
+    ev.push({d: e.em, dl: dataBR(e.em), h: `<b>${e.ass ? 'Pedido de assinatura enviado ao proprietário' : (k ? 'Reenviado' : 'Enviado') + ' ao proprietário'}</b><span class="small mut">${dataHoraBR(e.em)} · ${esc(e.meio)} · ${e.oque.map(x => x === 'laudo' ? 'laudo' + (e.versao > 1 ? ' versão ' + e.versao : '') : 'anexo do histórico').join(' + ')}</span>
       ${ult && sit ? `<span><span class="tag ${sit.cls}">${esc(sit.txt)}</span></span>` : `<span class="small mut">prazo até ${dataDia(e.prazoAte)}</span>`}
       ${ult ? `<div class="linha"><button class="btn btn-l" data-a="ir" data-v="resposta" data-vid="${v.id}" data-tipo="manifestacao">Registrar manifestação</button>${v.tipo === 'entrada' && !(v.confirmacao && v.confirmacao.dia >= e.dia) ? `<button class="btn btn-l" data-a="ir" data-v="resposta" data-vid="${v.id}" data-tipo="confirmacao">Registrar "De acordo"</button>` : ''}<button class="btn btn-l" data-a="ir" data-v="enviarProp" data-vid="${v.id}">Reenviar</button></div>` : ''}`}); });
+  for (const a of v.assinaturas || []) ev.push({d: a.em, dl: a.forma === 'tela' ? dataBR(a.em) : dataDia(a.dia), h: `<b>${PAPEIS[a.papel]} ${a.forma === 'tela' ? 'assinou na tela' : 'assinou ' + FORMAS[a.forma]}</b><span class="small mut">${assQuando(a)} · ${esc(a.nome)}${a.versao !== versaoDe(v) ? ' · versão ' + a.versao + ' (o laudo mudou depois)' : ''}</span>`});
   if (v.confirmacao) ev.push({d: v.confirmacao.dia + 'T23:58', dl: dataDia(v.confirmacao.dia), h: `<b>Proprietário confirmou ("De acordo")</b><span class="small mut">${dataDia(v.confirmacao.dia)} · ${esc(v.confirmacao.meio)}${v.confirmacao.texto ? ' · "' + esc(v.confirmacao.texto) + '"' : ''}</span>`});
   for (const m of v.manifestacoes || []) {
     const r = m.retificacaoId && (v.retificacoes || []).find(x => x.id === m.retificacaoId);
@@ -1096,7 +1167,7 @@ async function detalheImovel(imv, aba, ctVer){
 }
 function eventoVistoria(imv, v){
   return `<b class="serif" style="font-size:18px">${esc(nomeTipo(v))}</b><span class="small mut">${v.status === 'concluida' ? 'Concluída em ' + dataBR(v.concluidaEm) : v.status === 'recebida' ? 'Devolução recebida, a conferir' : 'Em campo desde ' + dataBR(v.enviadaEm)}${v.vistoriador ? ' · ' + esc(v.vistoriador) : ''}${v.medidas && v.medidas.itensConferidos != null ? ' · ' + v.medidas.itensConferidos + ' itens conferidos' : ''}</span>
-      <div class="linha">${v.status === 'em_campo' ? `<button class="btn btn-l" data-a="ir" data-v="enviar" data-id="${imv.id}" data-vid="${v.id}">Ver o link</button>` : `<button class="btn btn-l" data-a="ir" data-v="conferir" data-vid="${v.id}">${v.status === 'recebida' ? 'Conferir' : 'Ver o que mudou'}</button><button class="btn btn-l" data-a="laudo" data-vid="${v.id}">Laudo PDF${versaoDe(v) > 1 ? ' (versão ' + versaoDe(v) + ')' : ''}</button>${v.status === 'concluida' ? `<button class="btn btn-l" data-a="ir" data-v="enviarProp" data-vid="${v.id}">Enviar ao proprietário</button><button class="btn btn-l" data-a="ir" data-v="retificar" data-vid="${v.id}">Retificar laudo</button>` : ''}`}</div>`;
+      <div class="linha">${v.status === 'em_campo' ? `<button class="btn btn-l" data-a="ir" data-v="enviar" data-id="${imv.id}" data-vid="${v.id}">Ver o link</button>` : `<button class="btn btn-l" data-a="ir" data-v="conferir" data-vid="${v.id}">${v.status === 'recebida' ? 'Conferir' : 'Ver o que mudou'}</button><button class="btn btn-l" data-a="laudo" data-vid="${v.id}">Laudo PDF${versaoDe(v) > 1 ? ' (versão ' + versaoDe(v) + ')' : ''}</button>${v.status === 'concluida' ? `<button class="btn btn-l" data-a="ir" data-v="enviarProp" data-vid="${v.id}">Enviar ao proprietário</button><button class="btn btn-o" data-a="ir" data-v="assinaturas" data-vid="${v.id}">Assinaturas</button><button class="btn btn-l" data-a="ir" data-v="retificar" data-vid="${v.id}">Retificar laudo</button>` : ''}`}</div>${v.status === 'concluida' && selaAss(v) ? `<span><span class="tag ${selaAss(v).cls}" data-selo="ass">${esc(selaAss(v).txt)}</span></span>` : ''}`;
 }
 function contratoAntigo(imv, n){
   const c = contratoInfo(imv, n); const vs = vistoriasDe(imv.id, n);
@@ -1309,9 +1380,42 @@ const A = {
   },
   async envPronto(){ ENV.etapa = 'conf'; await render(); window.scrollTo(0, 0); },
   async envVoltarForm(){ ENV.etapa = 'form'; await render(); },
+  async assIncluirLoc(d){ const n = ($('#as-loc').value || '').trim(); if (!n) { toast('Escreva o nome do(a) locatário(a).'); return; }
+    const v = await DB.get('vistorias', d.vid); v.locatario = n; await DB.put('vistorias', v); await backupAuto(); await render(); },
+  async assTirarLoc(d){ const v = await DB.get('vistorias', d.vid); if ((v.assinaturas || []).some(a => a.papel === 'loc')) { toast('O locatário já assinou; desfaça a assinatura antes.'); return; } delete v.locatario; await DB.put('vistorias', v); await render(); },
+  async assLimpar(){ await render(); },
+  async salvarAssTela(d){
+    const v = await DB.get('vistorias', d.vid); const imv = await DB.get('imoveis', v.imovelId); const emp = (await DB.kv('empresa')) || {};
+    const nome = $('#ass-nome').value.trim(); const falta = [];
+    if (nome.split(/\s+/).filter(Boolean).length < 2) falta.push('o nome completo');
+    if (!$('#ass-ok').checked) falta.push('marcar a declaração');
+    if (!ASS.tracos) falta.push('assinar');
+    if (falta.length) { toast('Falta ' + falta.join(', ') + '.', 5000); return; }
+    const a = {id: uid(), papel: d.tipo, forma: 'tela', nome, org: d.tipo === 'adm' ? (emp.nome || '') : '', png: assinaturaPNG(), em: agora(), dia: diaLocal(), versao: versaoDe(v), codigo: await codigoLaudo(v), decl: await declAss(v, imv, emp, d.tipo)};
+    v.assinaturas = (v.assinaturas || []).filter(x => !(x.papel === a.papel && x.versao === a.versao)).concat(a);
+    await DB.put('vistorias', v); await backupAuto(); toast('Assinatura salva.'); await ir('assinaturas', {vid: v.id});
+  },
+  async salvarAnexoAss(d){
+    const v = await DB.get('vistorias', d.vid); const quem = [...document.querySelectorAll('.aa-quem:checked')].map(x => x.value);
+    const f = ($('#aa-arq').files || [])[0]; const forma = (document.querySelector('input[name=aa-forma]:checked') || {}).value || 'govbr';
+    if (!quem.length) { toast('Marque quem assinou neste arquivo.'); return; }
+    if (!f) { toast('Escolha o arquivo PDF assinado.'); return; }
+    const cab = new TextDecoder().decode(new Uint8Array(await f.slice(0, 5).arrayBuffer()));
+    if (cab !== '%PDF-') { toast('Esse arquivo não é um PDF.', 5000); return; }
+    const docId = 'doc-' + uid(); await DB.put('fotos', {id: docId, blob: new Blob([f], {type: 'application/pdf'}), tipo: 'pdf', nome: f.name, vistoriaId: v.id, criadaEm: agora()});
+    const dia = $('#aa-dia').value || diaLocal(); const imv = await DB.get('imoveis', v.imovelId); const emp = (await DB.kv('empresa')) || {}; const ss = assinantes(v, imv, emp);
+    const cod = await codigoLaudo(v);
+    for (const papel of quem) { const sa = ss.find(x => x.papel === papel) || {};
+      v.assinaturas = (v.assinaturas || []).filter(x => !(x.papel === papel && x.versao === versaoDe(v))).concat({id: uid(), papel, forma, nome: sa.nome || PAPEIS[papel], em: agora(), dia, versao: versaoDe(v), codigo: cod, docId, arquivo: f.name}); }
+    await DB.put('vistorias', v); await backupAuto(); toast('PDF assinado guardado com o laudo.'); await ir('assinaturas', {vid: v.id});
+  },
+  async assDesfazer(d){ const v = await DB.get('vistorias', d.vid); const a = (v.assinaturas || []).find(x => x.id === d.id); if (!a) return;
+    if (!confirm('Desfazer a assinatura de ' + a.nome + '? O registro sai do laudo e da linha do tempo.')) return;
+    v.assinaturas = v.assinaturas.filter(x => x.id !== d.id); await DB.put('vistorias', v); await backupAuto(); await render(); },
+  async abrirDocAss(d){ const f = await DB.get('fotos', d.id); if (!f) { toast('Arquivo não encontrado neste aparelho.'); return; } baixar(new Blob([f.blob], {type: 'application/pdf'}), f.nome || 'laudo-assinado.pdf'); },
   async envRegistrar(){
     const v = await DB.get('vistorias', ENV.vid); const cfg = await cfgLaudo(); const dia = diaLocal();
-    v.envios = (v.envios || []).concat({id: uid(), em: agora(), dia, meio: $('#ep-meio').value, canal: ENV.canal, oque: [ENV.laudo && 'laudo', ENV.anexo && 'anexo'].filter(Boolean), versao: versaoDe(v), prazoAte: somaDias(dia, cfg.prazo)});
+    v.envios = (v.envios || []).concat({id: uid(), em: agora(), dia, meio: $('#ep-meio').value, canal: ENV.canal, oque: [ENV.laudo && 'laudo', ENV.anexo && 'anexo'].filter(Boolean), versao: versaoDe(v), prazoAte: somaDias(dia, cfg.prazo), ass: ENV.ass || undefined});
     await DB.put('vistorias', v); ENV = null; await backupAuto(); toast('Envio registrado na linha do tempo.');
     await ir('carteira', {id: v.imovelId, aba: 'linha'});
   },
@@ -1364,7 +1468,7 @@ const A = {
   async clausulaOk(){ const c = await cfgLaudo(); c.clausulaOk = true; await DB.kv('laudoCfg', c); toast('Anotado: o aviso da cláusula não aparece mais no envio.'); await render(); },
   async clausulaDepois(){ ALERTA_ADIADO = true; await render(); },
   async clausulaVer(){ if (ENV) ENV.verClausula = !ENV.verClausula; await render(); },
-  async salvarLaudoCfg(){ const c0 = await cfgLaudo(); await DB.kv('laudoCfg', Object.assign(c0, {prazo: Math.max(1, parseInt($('#lc-prazo').value, 10) || 15), texto: $('#lc-texto').value.trim(), linhas: $('#lc-linhas').checked, clausulaNum: $('#lc-clausula').value.trim()})); await backupAuto(); toast('Ajustes do laudo salvos.'); await render(); },
+  async salvarLaudoCfg(){ const c0 = await cfgLaudo(); await DB.kv('laudoCfg', Object.assign(c0, {prazo: Math.max(1, parseInt($('#lc-prazo').value, 10) || 15), prazoResp: Math.max(1, parseInt($('#lc-resp').value, 10) || 10), texto: $('#lc-texto').value.trim(), linhas: $('#lc-linhas').checked, clausulaNum: $('#lc-clausula').value.trim()})); await backupAuto(); toast('Ajustes do laudo salvos.'); await render(); },
   async anexo(d){ try { toast('Montando o anexo do histórico…', 8000); await gerarAnexo(d.id, parseInt(d.ct, 10) || 0); } catch(e){ console.error(e); toast('Erro ao gerar o anexo: ' + e.message, 6000); } },
   async laudo(d){ try { toast('Gerando o PDF…', 8000); await gerarLaudo(d.vid); } catch(e){ console.error(e); toast('Erro ao gerar o PDF: ' + e.message, 6000); } },
 
@@ -1654,7 +1758,8 @@ async function gerarLaudo(vid, opt = {}){
 
   /* ---------- assinaturas ---------- */
   ambAtual = null; nova(); num++;
-  fonte(16, 'serif'); cor(acc); doc.text(num + '. Responsável e ciência', M, y); y += 8;
+  const assV = assValidas(v); const codL = await codigoLaudo(v);
+  fonte(16, 'serif'); cor(acc); doc.text(num + '. Responsável' + (assV.length ? ', ciência e assinaturas' : ' e ciência'), M, y); y += 8;
   if (v.assinatura) { const a = v.assinatura; const dl = doc.splitTextToSize('"' + P(a.decl || '') + '"', L - 12); const hb = 55 + dl.length * 4.4;
     doc.setDrawColor(200, 194, 181); doc.roundedRect(M, y, L, hb, 2, 2); fonte(8.5, 'b'); cor(mut); doc.text('VISTORIA REALIZADA POR', M + 6, y + 8);
     try { const ip = doc.getImageProperties(a.png); let hh = 20, ww = ip.width * hh / ip.height; if (ww > 80) { ww = 80; hh = ip.height * ww / ip.width; } doc.addImage(a.png, 'PNG', M + 6, y + 11, ww, hh); } catch(e){}
@@ -1673,11 +1778,23 @@ async function gerarLaudo(vid, opt = {}){
     for (const l of ls) { fonte(10, 'n'); cor(ink); doc.text(l, M + 6, yy); yy += l.length * 4.8 + 2; }
     y += hb + 12;
   }
-  if (cfg.linhas) { precisa(30); y += 10; doc.setDrawColor(31,42,55);
-    for (const [j, nome, papel] of [[0, emp.nome || 'Administradora', 'Administradora'], [1, propLaudo || 'Proprietário(a)', 'Proprietário(a)']]) { const x = M + j * (L/2 + 6); doc.line(x, y, x + L/2 - 6, y); fonte(10, 'b'); cor(ink); doc.text(doc.splitTextToSize(nome, L/2 - 6)[0], x, y + 5); fonte(8.5, 'n'); cor(mut); doc.text(papel, x, y + 9.5); }
+  if (assV.length) { // quadro de assinaturas (p2-11)
+    const ord = ['adm', 'prop', 'loc']; const la = assV.slice().sort((a, b) => ord.indexOf(a.papel) - ord.indexOf(b.papel));
+    const cw = (L - 18) / 2, hl = 44, hb = 12 + Math.ceil(la.length / 2) * hl; precisa(hb + 4);
+    doc.setDrawColor(200, 194, 181); doc.roundedRect(M, y, L, hb, 2, 2); fonte(8.5, 'b'); cor(mut); doc.text('ASSINATURAS', M + 6, y + 8);
+    la.forEach((a, k) => { const x = M + 6 + (k % 2) * (cw + 6), yy = y + 12 + Math.floor(k / 2) * hl;
+      if (a.forma === 'tela' && a.png) { try { const ip = doc.getImageProperties(a.png); let hh = 16, ww = ip.width * hh / ip.height; if (ww > cw - 4) { ww = cw - 4; hh = ip.height * ww / ip.width; } doc.addImage(a.png, 'PNG', x, yy + 18 - hh, ww, hh); } catch(e){} }
+      else { doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); cor(mut); doc.text(a.forma === 'govbr' ? 'assinatura eletrônica gov.br' : a.forma === 'papel' ? 'assinatura no papel' : 'assinatura em plataforma eletrônica', x, yy + 16); }
+      doc.setDrawColor(31, 42, 55); doc.line(x, yy + 19, x + cw - 4, yy + 19); fonte(10, 'b'); cor(ink); doc.text(doc.splitTextToSize(P(a.nome), cw - 4)[0], x, yy + 24);
+      fonte(8, 'n'); cor(mut); const sub = PAPEIS[a.papel] + (a.org ? ' · ' + a.org : '') + ' · ' + (a.forma === 'tela' ? 'assinado na tela em ' + dataHoraBR(a.em) : 'assinou ' + FORMAS[a.forma] + ' em ' + dataDia(a.dia) + '; o PDF assinado está arquivado com este laudo');
+      doc.text(doc.splitTextToSize(P(sub), cw - 4).slice(0, 3), x, yy + 28.5); });
+    y += hb + 8; }
+  const faltaLin = [['adm', emp.nome || 'Administradora', 'Administradora'], ['prop', propLaudo || 'Proprietário(a)', 'Proprietário(a)']].filter(x => !assV.some(a => a.papel === x[0]));
+  if (cfg.linhas && faltaLin.length) { precisa(30); y += 10; doc.setDrawColor(31,42,55);
+    for (const [j, nome, papel] of faltaLin.map((x, k) => [k, x[1], x[2]])) { const x = M + j * (L/2 + 6); doc.line(x, y, x + L/2 - 6, y); fonte(10, 'b'); cor(ink); doc.text(doc.splitTextToSize(nome, L/2 - 6)[0], x, y + 5); fonte(8.5, 'n'); cor(mut); doc.text(papel, x, y + 9.5); }
     y += 18; }
   precisa(16); fonte(8.5, 'n'); cor(mut);
-  doc.text(doc.splitTextToSize('Fotos com a data e a hora em que foram tiradas: pela câmera do app, a hora do disparo; da galeria do celular, a data gravada pela câmera. Quando essa informação não existe, aparece "data do arquivo". ' + (v.assinatura ? 'A assinatura do vistoriador foi feita na tela do celular dele e não é assinatura com certificado digital.' + (cfg.linhas ? ' Administradora e proprietário(a) assinam à mão.' : '') : 'O laudo não tem certificado digital.'), L), M, y);
+  doc.text(doc.splitTextToSize('Fotos com a data e a hora em que foram tiradas: pela câmera do app, a hora do disparo; da galeria do celular, a data gravada pela câmera. Quando essa informação não existe, aparece "data do arquivo". ' + (v.assinatura ? 'A assinatura do vistoriador foi feita na tela do celular dele e não é assinatura com certificado digital.' + (cfg.linhas && faltaLin.length ? ' As linhas em branco são para assinar à mão.' : '') : 'O laudo não tem certificado digital.') + (assV.some(a => a.forma === 'tela') ? ' Assinaturas feitas na tela são eletrônicas simples, sem certificado digital.' : '') + (assV.some(a => a.forma !== 'tela') ? ' As assinaturas feitas fora do app ficam no PDF assinado, e é nele que se conferem (a do gov.br, em validar.iti.gov.br).' : '') + ' Código do laudo ' + codL + ' · versão ' + versaoDe(v) + '.', L), M, y);
 
   /* ---------- cabeçalho e rodapé em todas as páginas ---------- */
   const np = doc.getNumberOfPages();
@@ -1690,7 +1807,7 @@ async function gerarLaudo(vid, opt = {}){
     else { rotulo(tipoNome, W - M - doc.getTextWidth(tipoNome.toUpperCase()) - 4, 20, [154,74,11]); }
     doc.setDrawColor(linha[0], linha[1], linha[2]); doc.line(M, 25, W - M, 25);
     doc.line(M, H - 15, W - M, H - 15); fonte(7.5, 'n'); cor(mut);
-    doc.text(imv.nome + ' · ' + tipoNome + (ver > 1 ? ' · versão ' + ver : '') + ' · código ' + v.id.toUpperCase() + ' · gerado em ' + dataHoraBR(agora()) + ' · protótipo', M, H - 10.5);
+    doc.text(imv.nome + ' · ' + tipoNome + (ver > 1 ? ' · versão ' + ver : '') + ' · código do laudo ' + codL + ' · gerado em ' + dataHoraBR(agora()) + ' · protótipo', M, H - 10.5);
     doc.text('Página ' + k + ' de ' + np, W - M, H - 10.5, {align: 'right'});
   }
   const blob = doc.output('blob'); const nome = 'laudo-' + slug(imv.nome) + '-' + v.tipo + (ver > 1 ? '-versao' + ver : '') + '-' + hojeArq() + '.pdf';
@@ -1772,7 +1889,7 @@ async function gerarAnexo(imovelId, n, opt = {}){
 
   y += 4; titulo('Vistorias do contrato');
   const col = [M + 1, M + 21, M + 45, M + 93, M + 104, M + 116, M + 135, M + 153];
-  const cab = ['Data', 'Vistoria', 'Feita por', 'Itens', 'Iguais', 'Pioraram', 'Faltando', 'Código do laudo'];
+  const cab = ['Data', 'Vistoria', 'Feita por', 'Itens', 'Iguais', 'Pioraram', 'Faltando', 'Código da vistoria'];
   const cabTab = () => { cab.forEach((t, k) => rotulo(t, col[k], y)); y += 1.8; doc.setDrawColor(ink[0], ink[1], ink[2]); doc.line(M, y, W - M, y); y += 5; };
   cabTab();
   for (const v of vs) {
@@ -1807,6 +1924,7 @@ async function gerarAnexo(imovelId, n, opt = {}){
   const ev = vs.map(v => ({d: v.criadaEm, dl: dataBR(quando(v)), v})).concat(mudancas.map(m => ({d: m.data, dl: dataBR(m.data), m})));
   for (const v of vs) {
     for (const e of v.envios || []) ev.push({d: e.em, dl: dataBR(e.em), x: {t: 'Enviado ao proprietário: ' + e.oque.map(z => z === 'laudo' ? 'laudo da ' + nomeTipo(v).toLowerCase() + (e.versao > 1 ? ' (versão ' + e.versao + ')' : '') : 'anexo do histórico').join(' + '), m: e.meio + ' · prazo para manifestação até ' + dataDia(e.prazoAte), cor: [30, 107, 71]}});
+    for (const a of v.assinaturas || []) ev.push({d: a.em, dl: a.forma === 'tela' ? dataBR(a.em) : dataDia(a.dia), x: {t: PAPEIS[a.papel] + ' assinou o laudo da ' + nomeTipo(v).toLowerCase() + (a.versao > 1 ? ' (versão ' + a.versao + ')' : ''), m: a.nome + ' · ' + (a.forma === 'tela' ? 'na tela' : FORMAS[a.forma]), cor: [30, 107, 71]}});
     if (v.confirmacao) ev.push({d: v.confirmacao.dia + 'T23:58', dl: dataDia(v.confirmacao.dia), x: {t: 'Proprietário confirmou o laudo da ' + nomeTipo(v).toLowerCase() + ' ("De acordo")', m: v.confirmacao.meio + (v.confirmacao.texto ? ' · "' + v.confirmacao.texto + '"' : ''), cor: [30, 107, 71]}});
     for (const m of v.manifestacoes || []) ev.push({d: m.dia + 'T23:59', dl: dataDia(m.dia), x: {t: 'Proprietário se manifestou sobre o laudo da ' + nomeTipo(v).toLowerCase(), m: m.meio + ' · "' + m.texto + '"' + (m.status === 'mantida' ? ' · resposta da administradora: ' + m.resposta : m.status === 'retificada' ? ' · laudo retificado' : ' · em aberto'), cor: lar}});
     for (const r of v.retificacoes || []) ev.push({d: r.em, dl: dataBR(r.em), x: {t: 'Laudo da ' + nomeTipo(v).toLowerCase() + ' retificado (versão ' + r.versao + ')', m: r.motivo + ' · ' + r.itens.map(it => it.comodo + ' · ' + it.nome + ': ' + descRet(it)).join('; '), cor: lar}});

@@ -118,7 +118,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-09';
+const VERSAO_APP = 'p2-10';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -663,6 +663,9 @@ const VIEWS = {
     const ck = (k, t, s) => `<label class="linha" style="gap:10px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)"><input type="checkbox" data-c="envSel" data-k="${k}" ${ENV[k] ? 'checked' : ''} style="width:20px;height:20px;margin-top:2px"><span><b>${t}</b><br><span class="small mut">${s}</span></span></label>`;
     return `${await topo()}<div class="wrap" style="max-width:720px"><div class="pilha">${voltar('carteira', 'Voltar ao imóvel', `data-id="${imv.id}" data-aba="linha"`)}
       <h1>Enviar ao proprietário</h1><p class="mut">${esc(imv.nome)} · ${esc(nomeTipo(v))} de ${dataBR(v.recebidaEm || v.criadaEm)}${versaoDe(v) > 1 ? ' · laudo versão ' + versaoDe(v) : ''}</p>
+      ${!cfg.clausulaOk && !ALERTA_ADIADO && ENV.etapa !== 'conf' ? `<div class="aviso pilha" id="alerta-clausula" style="gap:8px"><b>O prazo só vale como aceite se o contrato prever isso</b><span class="small">Para o silêncio do proprietário valer como aceite do laudo, o contrato de administração deve ter uma cláusula com essa regra e o mesmo prazo de ${cfg.prazo} dias. O app traz um modelo para você adaptar.</span>
+        ${ENV.verClausula ? `<pre style="white-space:pre-wrap;font:inherit;font-size:13.5px;line-height:1.5;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;margin:0">${esc(modeloClausula(cfg))}</pre><span class="small mut">${esc(AVISO_CLAUSULA)}</span>` : ''}
+        <div class="linha" style="flex-wrap:wrap"><button class="btn btn-o" data-a="${ENV.verClausula ? 'copiarClausula' : 'clausulaVer'}">${ENV.verClausula ? 'Copiar cláusula' : 'Ver modelo'}</button><button class="btn btn-l" data-a="clausulaOk">Já tenho a cláusula</button><button class="btn btn-l" data-a="clausulaDepois">Lembrar depois</button></div></div>` : ''}
       ${ENV.etapa === 'conf' ? `<div class="card pilha" style="border:2px solid var(--ok)"><h3>O envio deu certo?</h3>
         <p class="small">Registrar na linha do tempo: ${[ENV.laudo && 'laudo', ENV.anexo && 'anexo do histórico'].filter(Boolean).join(' + ')} enviado${ENV.laudo && ENV.anexo ? 's' : ''} a ${esc(ct.nome || 'proprietário(a)')} hoje, ${new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}, com prazo até <b>${dataDia(prazoAte)}</b>, por:</p>
         <label class="campo">Meio<select id="ep-meio">${MEIOS.map(x => `<option ${x === (ENV.canal === 'email' ? 'E-mail' : 'WhatsApp') ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
@@ -760,8 +763,14 @@ const VIEWS = {
         <label class="campo" style="max-width:260px">Prazo para manifestação (dias)<input id="lc-prazo" type="number" min="1" value="${lcfg.prazo}"></label>
         <label class="campo">Texto da ciência (use {prazo} para o número de dias)<textarea id="lc-texto" rows="3" placeholder="${esc(CIENCIA_PADRAO)}">${esc(lcfg.texto)}</textarea></label>
         <label class="linha" style="gap:8px"><input type="checkbox" id="lc-linhas" ${lcfg.linhas ? 'checked' : ''} style="width:20px;height:20px"> Incluir linhas para assinatura da administradora e do proprietário</label>
-        <p class="small mut">Sobre o prazo: para o silêncio valer como aceite, o contrato de administração deve prever a mesma regra. Confirme o texto e o prazo com um advogado.</p>
-        <div><button class="btn" data-a="salvarLaudoCfg">Salvar ajustes do laudo</button></div></div>
+        <label class="campo" style="max-width:360px">Nº da cláusula no seu contrato de administração (opcional)<input id="lc-clausula" value="${esc(lcfg.clausulaNum)}" placeholder="Ex.: 9ª"></label>
+        <p class="small mut">Preenchido, o quadro de ciência do laudo passa a dizer "Conforme a cláusula ${esc(lcfg.clausulaNum || '9ª')} do contrato de administração…".</p>
+        <div><button class="btn" data-a="salvarLaudoCfg">Salvar ajustes do laudo</button></div>
+        <div class="pilha" id="modelo-clausula" style="border-top:1px solid var(--line);padding-top:12px;gap:8px"><h3>Modelo de cláusula para o contrato de administração</h3>
+          <p class="small">Para o silêncio do proprietário valer como aceite, o contrato de administração deve prever essa regra, com o mesmo prazo do laudo. Os trechos entre colchetes você completa.</p>
+          <div class="aviso small">${esc(AVISO_CLAUSULA)}</div>
+          <pre id="txt-clausula" style="white-space:pre-wrap;font:inherit;font-size:14px;line-height:1.5;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin:0">${esc(modeloClausula(lcfg))}</pre>
+          <div class="linha"><button class="btn btn-o" data-a="copiarClausula">Copiar cláusula</button>${lcfg.clausulaOk ? '<span class="small ok">Você marcou que o seu contrato já tem a cláusula.</span>' : '<button class="btn btn-l" data-a="clausulaOk">Meu contrato já tem a cláusula</button>'}</div></div></div>
       <div class="card pilha"><h3>Backup</h3>
         ${temPasta() ? `<p class="small mut">O app grava sozinho numa pasta do computador. Escolha uma pasta sincronizada (Google Drive ou OneDrive) para ter cópia fora do computador. Fotos são gravadas uma vez; os dados vão num arquivo por dia.</p>
           <p>Pasta: <b>${dir ? esc(dir.name) : 'nenhuma'}</b>${dir && !ok ? ' <span class="warn">(pausada: clique em Reativar)</span>' : ''} · Último backup: <b>${ult ? dataHoraBR(ult) : 'nunca'}</b></p>
@@ -890,7 +899,25 @@ function progresso(t){ let total = 0, feitos = 0, fotos = 0; for (const c of t.p
 /* ============ Envio ao proprietário, manifestação e retificação (p2-08) ============ */
 const MEIOS = ['WhatsApp', 'E-mail', 'Telefone', 'Pessoalmente', 'Outro'];
 const CIENCIA_PADRAO = 'Se não concordar com algum item, manifeste-se por escrito à administradora em até {prazo} dias do recebimento, indicando o cômodo e o item. Passado esse prazo sem manifestação, o laudo será considerado aceito.';
-async function cfgLaudo(){ const c = Object.assign({prazo: 15, texto: '', linhas: false}, (await DB.kv('laudoCfg')) || {}); c.prazo = Math.max(1, parseInt(c.prazo, 10) || 15); return c; }
+async function cfgLaudo(){ const c = Object.assign({prazo: 15, texto: '', linhas: false, clausulaNum: '', clausulaOk: false}, (await DB.kv('laudoCfg')) || {}); c.prazo = Math.max(1, parseInt(c.prazo, 10) || 15); return c; }
+// Número por extenso (1 a 999), para o prazo da cláusula: "15 (quinze)".
+function extenso(n){ n = parseInt(n, 10); if (!(n > 0 && n < 1000)) return String(n);
+  const U = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'catorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+  const D = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+  const C = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+  const ate99 = x => x < 20 ? U[x] : D[Math.floor(x / 10)] + (x % 10 ? ' e ' + U[x % 10] : '');
+  if (n === 100) return 'cem'; const c = Math.floor(n / 100), r = n % 100; return [c ? C[c] : '', r ? ate99(r) : ''].filter(Boolean).join(' e '); }
+// Rascunho da cláusula para o contrato de administração (para revisão de advogado).
+function modeloClausula(cfg){
+  const n = (cfg.clausulaNum || '').trim() || '[nº]'; const k = n.replace(/[ªº°]$/, '');
+  return [`CLÁUSULA ${n} – DAS VISTORIAS E DA CIÊNCIA DOS LAUDOS`,
+    `${k}.1. A ADMINISTRADORA realizará vistoria de entrada no início deste contrato, vistorias periódicas [periodicidade] e vistoria de encerramento ao seu término. O estado e o inventário do imóvel serão registrados em laudo com fotografias.`,
+    `${k}.2. Os laudos serão enviados ao(à) PROPRIETÁRIO(A), em arquivo PDF, pelo WhatsApp [número] e/ou pelo e-mail [e-mail]. O(A) PROPRIETÁRIO(A) declara que esses contatos são seus e se obriga a comunicar qualquer alteração.`,
+    `${k}.3. O(A) PROPRIETÁRIO(A) terá o prazo de ${cfg.prazo} (${extenso(cfg.prazo)}) dias corridos, contados do recebimento, para se manifestar por escrito sobre qualquer divergência, indicando o cômodo e o item. Considera-se recebido o laudo na data do envio pelos contatos indicados.`,
+    `${k}.4. Passado esse prazo sem manifestação, o laudo será considerado aceito pelo(a) PROPRIETÁRIO(A), nos termos do art. 111 do Código Civil. Fica ressalvada a prova de vícios que não pudessem ser percebidos pelo exame do laudo e das fotografias.`,
+    `${k}.5. Se a manifestação for procedente, a ADMINISTRADORA emitirá laudo retificado, manterá a versão original arquivada e o reenviará ao(à) PROPRIETÁRIO(A). O prazo será reaberto somente para os itens retificados.`].join('\n\n'); }
+const AVISO_CLAUSULA = 'Modelo para orientação, não é parecer jurídico. Peça a um advogado para revisar o texto, o prazo e a forma de contar o prazo antes de usar no contrato.';
+let ALERTA_ADIADO = false; // "Lembrar depois" vale até fechar o app
 const somaDias = (dia, n) => { const d = new Date(dia + 'T12:00'); d.setDate(d.getDate() + n); return diaLocal(d.toISOString()); };
 const dataDia = dia => dia ? dataBR(dia + 'T12:00') : '';
 const versaoDe = v => 1 + ((v.retificacoes || []).length);
@@ -1305,7 +1332,11 @@ const A = {
     RET = null; ENV = null; await backupAuto(); toast('Retificação salva. Agora envie a versão ' + versaoDe(v) + ' ao proprietário.', 5000);
     await ir('enviarProp', {vid: v.id, retif: 1});
   },
-  async salvarLaudoCfg(){ await DB.kv('laudoCfg', {prazo: Math.max(1, parseInt($('#lc-prazo').value, 10) || 15), texto: $('#lc-texto').value.trim(), linhas: $('#lc-linhas').checked}); await backupAuto(); toast('Ajustes do laudo salvos.'); await render(); },
+  async copiarClausula(){ await copiar(modeloClausula(await cfgLaudo())); },
+  async clausulaOk(){ const c = await cfgLaudo(); c.clausulaOk = true; await DB.kv('laudoCfg', c); toast('Anotado: o aviso da cláusula não aparece mais no envio.'); await render(); },
+  async clausulaDepois(){ ALERTA_ADIADO = true; await render(); },
+  async clausulaVer(){ if (ENV) ENV.verClausula = !ENV.verClausula; await render(); },
+  async salvarLaudoCfg(){ const c0 = await cfgLaudo(); await DB.kv('laudoCfg', Object.assign(c0, {prazo: Math.max(1, parseInt($('#lc-prazo').value, 10) || 15), texto: $('#lc-texto').value.trim(), linhas: $('#lc-linhas').checked, clausulaNum: $('#lc-clausula').value.trim()})); await backupAuto(); toast('Ajustes do laudo salvos.'); await render(); },
   async anexo(d){ try { toast('Montando o anexo do histórico…', 8000); await gerarAnexo(d.id, parseInt(d.ct, 10) || 0); } catch(e){ console.error(e); toast('Erro ao gerar o anexo: ' + e.message, 6000); } },
   async laudo(d){ try { toast('Gerando o PDF…', 8000); await gerarLaudo(d.vid); } catch(e){ console.error(e); toast('Erro ao gerar o PDF: ' + e.message, 6000); } },
 
@@ -1604,7 +1635,8 @@ async function gerarLaudo(vid, opt = {}){
     fonte(9.5, 'n'); cor(ink); doc.text(dl, M + 6, y + 53); y += hb + 8; }
   else y += 4;
   { // quadro de ciência do proprietário
-    const txt = (cfg.texto || CIENCIA_PADRAO).replace(/\{prazo\}/g, cfg.prazo);
+    let txt = (cfg.texto || CIENCIA_PADRAO).replace(/\{prazo\}/g, cfg.prazo);
+    if ((cfg.clausulaNum || '').trim()) txt = 'Conforme a cláusula ' + cfg.clausulaNum.trim() + ' do contrato de administração, ' + txt.charAt(0).toLowerCase() + txt.slice(1);
     const ps = ['Este laudo foi emitido por ' + (emp.nome || 'administradora') + ' em ' + dataBR(agora()) + (propLaudo ? ' para conhecimento de ' + propLaudo + ', proprietário(a) do imóvel.' : ' para conhecimento do(a) proprietário(a) do imóvel.'),
       (v.tipo === 'entrada' ? 'Este laudo é a referência do contrato: as vistorias periódicas e a de encerramento serão comparadas com ele. ' : '') + txt + (emp.contato ? ' Contato: ' + emp.contato + '.' : '')];
     fonte(10, 'n'); const ls = ps.map(t => doc.splitTextToSize(t, L - 12)); const hb = 12 + ls.reduce((s, l) => s + l.length * 4.8 + 2, 0);

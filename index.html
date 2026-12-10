@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Vistoria</title>
+<title>ComoFicou Vistoria</title>
 <meta name="theme-color" content="#1F5F7A">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Vistoria">
+<meta name="apple-mobile-web-app-title" content="CF Vistoria">
 <style>
 @font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(inter-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(inter-latin-500-normal.woff2) format("woff2")}
@@ -30,6 +30,7 @@ p{margin:0}
 .proto{background:#1F2A37;color:#fff;font-size:12px;text-align:center;padding:4px 8px;letter-spacing:.04em}
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;padding:10px 20px;background:var(--surf);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
 .top .marca{font-family:"Source Serif 4",Georgia,serif;font-size:21px;font-weight:600}
+.mk{display:inline-flex;align-items:center;gap:9px}.mk img{width:30px;height:30px;border-radius:7px;flex:none}.mk .tx{display:inline-flex;flex-direction:column;line-height:1.02}.mk small{font-family:Inter,system-ui,sans-serif;font-size:9.5px;letter-spacing:.16em;color:var(--mut);font-weight:600}
 .top .papel{font-size:13px;color:var(--mut);margin-left:10px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:#fff;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
 .btn:hover{background:var(--acc2)}
@@ -117,7 +118,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-08';
+const VERSAO_APP = 'p2-09';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -472,9 +473,9 @@ async function topo(){
     else if (!dir) bk = `<button class="btn btn-o" data-a="ajustes">Escolher pasta de backup</button>`;
     else if (!ok) bk = `<button class="btn btn-o" data-a="reativarBackup">Backup pausado · clique para reativar</button>`;
     else bk = `<span class="small ${dias > 2 ? 'warn' : 'ok'}">Backup automático: ${ult ? dataHoraBR(ult) : 'ainda não feito'}</span>`;
-    return `${temPasta() ? '' : await faixaBackup(ult)}<header class="top"><div><span class="marca">Vistoria</span><span class="papel longo">Escritório</span></div><div class="linha">${bk}<button class="btn btn-o" data-a="ir" data-v="receber"><span class="longo">Receber devolução</span><span class="curto">Devolução</span></button><button class="btn-l btn" data-a="ajustes" aria-label="Ajustes">Ajustes</button></div></header>`;
+    return `${temPasta() ? '' : await faixaBackup(ult)}<header class="top"><div><span class="marca"><span class="mk"><img src="icon-192.png" alt=""><span class="tx"><small>COMOFICOU</small>Vistoria</span></span></span><span class="papel longo">Escritório</span></div><div class="linha">${bk}<button class="btn btn-o" data-a="ir" data-v="receber"><span class="longo">Receber devolução</span><span class="curto">Devolução</span></button><button class="btn-l btn" data-a="ajustes" aria-label="Ajustes">Ajustes</button></div></header>`;
   }
-  return `<header class="top"><div><span class="marca">Vistoria</span><span class="papel">Campo</span></div><button class="btn-l btn" data-a="ajustes">Ajustes</button></header>`;
+  return `<header class="top"><div><span class="marca"><span class="mk"><img src="icon-192.png" alt=""><span class="tx"><small>COMOFICOU</small>Vistoria</span></span></span><span class="papel">Campo</span></div><button class="btn-l btn" data-a="ajustes">Ajustes</button></header>`;
 }
 const voltar = (v, txt='Voltar', extra='') => `<button class="btn btn-l" style="align-self:flex-start" data-a="ir" data-v="${v}" ${extra}>‹ ${esc(txt)}</button>`;
 
@@ -498,6 +499,7 @@ const VIEWS = {
 
   async papel(){
     return `<div class="estreito pilha" style="padding-top:28px">
+      <div style="text-align:center;padding:4px 0 8px"><img src="icon-192.png" alt="" style="width:76px;height:76px;border-radius:18px"><div class="small" style="font-weight:600;letter-spacing:.18em;color:var(--mut);margin-top:12px">COMOFICOU</div><div class="serif" style="font-size:34px;font-weight:600;line-height:1.1">Vistoria</div><div class="small mut" style="margin-top:4px">Inventário e vistoria para administradoras de imóveis</div></div>
       <h1>Como este aparelho será usado?</h1>
       <p class="mut">Cada aparelho tem um papel. Dá para mudar depois em Ajustes.</p>
       <button class="card pilha" style="text-align:left;cursor:pointer" data-a="papel" data-v="escritorio">
@@ -770,7 +772,7 @@ const VIEWS = {
         <div class="linha">${temPasta() ? '<button class="btn btn-o" data-a="restaurarPasta">Restaurar de uma pasta de backup</button>' : ''}<label class="btn btn-o">Restaurar de um .zip<input type="file" accept=".zip" class="hide" data-c="restaurarZip"></label></div></div>` : ''}
       <div class="card pilha"><h3>Medições do protótipo</h3><p class="small mut">Tamanhos registrados para a prova de conceito.</p>
         ${med.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px"><thead><tr><th style="text-align:left;padding:6px">Quando</th><th style="text-align:left;padding:6px">O quê</th><th style="text-align:right;padding:6px">Tamanho</th><th style="text-align:left;padding:6px">Detalhe</th></tr></thead><tbody>${med.map(m => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px">${dataHoraBR(m.quando)}</td><td style="padding:6px">${esc(m.oque)}</td><td style="padding:6px;text-align:right">${bytes(m.bytes)}</td><td style="padding:6px" class="mut">${esc(m.extra)}</td></tr>`).join('')}</tbody></table></div><div><button class="btn btn-o" data-a="copiarMedicoes">Copiar medições</button></div>` : '<p class="small mut">Nada medido ainda.</p>'}</div>
-      <p class="small mut">Versão ${VERSAO_APP}</p></div></div>`;
+      <div class="card pilha"><h3>Sobre o app</h3><p><b>ComoFicou Vistoria</b> · versão ${VERSAO_APP}</p><p class="small mut">Da família ComoFicou: ComoFicou Temporada, ComoFicou Eventos e ComoFicou Vistoria.</p></div></div></div>`;
   },
 
   /* ---------- Campo ---------- */

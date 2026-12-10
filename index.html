@@ -118,7 +118,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-10';
+const VERSAO_APP = 'p2-10b';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -666,6 +666,7 @@ const VIEWS = {
       ${!cfg.clausulaOk && !ALERTA_ADIADO && ENV.etapa !== 'conf' ? `<div class="aviso pilha" id="alerta-clausula" style="gap:8px"><b>O prazo só vale como aceite se o contrato prever isso</b><span class="small">Para o silêncio do proprietário valer como aceite do laudo, o contrato de administração deve ter uma cláusula com essa regra e o mesmo prazo de ${cfg.prazo} dias. O app traz um modelo para você adaptar.</span>
         ${ENV.verClausula ? `<pre style="white-space:pre-wrap;font:inherit;font-size:13.5px;line-height:1.5;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;margin:0">${esc(modeloClausula(cfg))}</pre><span class="small mut">${esc(AVISO_CLAUSULA)}</span>` : ''}
         <div class="linha" style="flex-wrap:wrap"><button class="btn btn-o" data-a="${ENV.verClausula ? 'copiarClausula' : 'clausulaVer'}">${ENV.verClausula ? 'Copiar cláusula' : 'Ver modelo'}</button><button class="btn btn-l" data-a="clausulaOk">Já tenho a cláusula</button><button class="btn btn-l" data-a="clausulaDepois">Lembrar depois</button></div></div>` : ''}
+      ${ENV.etapa === 'passos' ? passosEnvio(ENV, ct) : ''}
       ${ENV.etapa === 'conf' ? `<div class="card pilha" style="border:2px solid var(--ok)"><h3>O envio deu certo?</h3>
         <p class="small">Registrar na linha do tempo: ${[ENV.laudo && 'laudo', ENV.anexo && 'anexo do histórico'].filter(Boolean).join(' + ')} enviado${ENV.laudo && ENV.anexo ? 's' : ''} a ${esc(ct.nome || 'proprietário(a)')} hoje, ${new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}, com prazo até <b>${dataDia(prazoAte)}</b>, por:</p>
         <label class="campo">Meio<select id="ep-meio">${MEIOS.map(x => `<option ${x === (ENV.canal === 'email' ? 'E-mail' : 'WhatsApp') ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
@@ -681,9 +682,9 @@ const VIEWS = {
         ${ENV.canal === 'email' ? `<label class="campo">Assunto<input id="ep-assunto" data-c="envAssunto" value="${esc(assunto)}"></label>` : ''}
         <textarea id="ep-msg" data-c="envMsg" rows="14" style="width:100%;font:inherit;font-size:15px;padding:10px;border:1px solid var(--line);border-radius:8px">${esc(msg)}</textarea>
         <p class="small mut">Prazo de ${cfg.prazo} dias (muda em Ajustes). ${ENV.msg != null ? 'Você editou a mensagem. <a href="#" data-a="envRefazer">Voltar ao texto padrão</a>' : 'Pode editar o texto antes de enviar.'}</p>
-        <button class="btn" data-a="envEnviar">Enviar (WhatsApp, e-mail…)</button>
+        <button class="btn" data-a="envPreparar">Preparar envio</button>
         <button class="btn btn-o" data-a="envOutro">Já enviei por outro meio</button>
-        <p class="small mut">O botão abre o compartilhamento do aparelho com os PDFs e copia a mensagem (se ela não aparecer na conversa, é só colar). Onde o compartilhamento não existe, o app baixa os PDFs e abre o WhatsApp ou o e-mail com a mensagem pronta; aí você anexa os arquivos. Na volta, o app pergunta se o envio deu certo e só então registra.</p></div>
+        <p class="small mut">"Preparar envio" gera os PDFs e mostra os passos: primeiro a mensagem, que abre a conversa já escrita, depois os PDFs. No fim, o app pergunta se deu certo e só então registra.</p></div>
       </div></div>`;
   },
 
@@ -1017,6 +1018,34 @@ function eventosVistoria(imv, v){
   return ev;
 }
 
+const ehCelular = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+// Passos do envio: cada ação no seu toque (o navegador bloqueia abrir janela ou copiar depois de uma espera).
+function passosEnvio(E, ct){
+  const dig = (ct.fone || '').replace(/\D/g, ''); const fone = dig.length === 10 || dig.length === 11 ? '55' + dig : dig;
+  const cel = ehCelular(); const nome = primeiroNome(ct.nome) || 'o proprietário'; const n = (E.arqs || []).length;
+  const pdfs = n > 1 ? 'os ' + n + ' PDFs' : 'o PDF';
+  const passo = (k, t, corpo) => `<div class="pilha" style="gap:6px;padding:10px 0;border-top:1px solid var(--line)"><b>${k}. ${t}</b>${corpo}</div>`;
+  let p1, p2;
+  if (E.canal === 'whats') {
+    const url = 'https://wa.me/' + fone + '?text=' + encodeURIComponent(E.msgFinal || '');
+    p1 = passo(1, 'Mensagem', `<span class="small mut">Abre ${dig ? 'a conversa com ' + esc(nome) : 'o WhatsApp para você escolher a conversa'}, já com a mensagem escrita. Confira e aperte enviar.</span>
+      <div class="linha" style="flex-wrap:wrap"><a class="btn" id="ep-wa" style="white-space:normal;max-width:100%;text-align:center" href="${esc(url)}" target="_blank" rel="noopener">${dig ? 'Abrir conversa com ' + esc(nome) + ' no WhatsApp' : 'Abrir o WhatsApp com a mensagem'}</a><button class="btn btn-l" data-a="envCopiar">Copiar mensagem</button></div>`);
+    p2 = passo(2, cel ? 'PDFs' : 'PDFs', cel ? `<span class="small mut">Abre o compartilhamento do celular com ${pdfs}. Escolha o WhatsApp e a mesma conversa.</span><div><button class="btn" data-a="envPdfs">Enviar ${pdfs}</button></div>`
+      : `<span class="small mut">Baixa ${pdfs} no computador. Arraste para a conversa no WhatsApp.</span><div><button class="btn" data-a="envPdfs">Baixar ${pdfs}</button></div>`);
+  } else if (cel) {
+    p1 = passo(1, 'E-mail com os PDFs', `<span class="small mut">Abre o compartilhamento do celular com ${pdfs}, o assunto e a mensagem. Escolha o aplicativo de e-mail e confira o destinatário${ct.email ? ' (' + esc(ct.email) + ')' : ''}.</span>
+      <div class="linha" style="flex-wrap:wrap"><button class="btn" data-a="envPdfs">Abrir o e-mail com ${pdfs}</button><button class="btn btn-l" data-a="envCopiar">Copiar mensagem</button></div>`);
+    p2 = '';
+  } else {
+    const url = 'mailto:' + encodeURIComponent(ct.email || '') + '?subject=' + encodeURIComponent(E.assuntoFinal || '') + '&body=' + encodeURIComponent(E.msgFinal || '');
+    p1 = passo(1, 'E-mail', `<span class="small mut">Abre o seu programa de e-mail com o destinatário, o assunto e a mensagem.</span>
+      <div class="linha" style="flex-wrap:wrap"><a class="btn" id="ep-mail" style="white-space:normal;max-width:100%;text-align:center" href="${esc(url)}">Abrir o e-mail com a mensagem</a><button class="btn btn-l" data-a="envCopiar">Copiar mensagem</button></div>`);
+    p2 = passo(2, 'PDFs', `<span class="small mut">Baixa ${pdfs} no computador. Anexe no e-mail antes de enviar.</span><div><button class="btn" data-a="envPdfs">Baixar ${pdfs}</button></div>`);
+  }
+  const ult = p2 ? 3 : 2;
+  return `<div class="card pilha" id="ep-passos" style="border:2px solid var(--acc);gap:0"><h3 style="margin-bottom:4px">Enviar em ${ult} passos</h3><span class="small mut">${E.arqs.map(a => esc(a.nome) + ' (' + bytes(a.blob.size) + ')').join(' · ')}</span>
+    ${p1}${p2}${passo(ult, 'Registrar', `<span class="small mut">Depois de enviar, registre na linha do tempo. O prazo começa a contar hoje.</span><div class="linha" style="flex-wrap:wrap"><button class="btn btn-o" data-a="envPronto">Pronto, já enviei</button><button class="btn btn-l" data-a="envVoltarForm">Voltar e mudar a mensagem</button></div>`)}</div>`;
+}
 function guardarEnv(){ if (!ENV) return; const g = id => { const el = $(id); return el ? el.value : null; }; const n = g('#ep-nome'); if (n != null) ENV.ct = {nome: n.trim(), fone: (g('#ep-fone') || '').trim(), email: (g('#ep-email') || '').trim()}; }
 async function salvarContatoEnv(){ guardarEnv(); const v = await DB.get('vistorias', ENV.vid); const imv = await DB.get('imoveis', v.imovelId);
   if (ENV.ct) { imv.proprietarioFone = ENV.ct.fone; imv.proprietarioEmail = ENV.ct.email; if (ENV.ct.nome && ctDe(v) === ctAtual(imv)) imv.proprietario = ENV.ct.nome; await DB.put('imoveis', imv); await recarregar(); }
@@ -1257,30 +1286,29 @@ const A = {
   async envRefazer(){ ENV.msg = null; ENV.assunto = null; await render(); },
   async envOutro(){ guardarEnv(); await salvarContatoEnv(); ENV.etapa = 'conf'; await render(); window.scrollTo(0, 0); },
   async envNaoEnviei(){ ENV.etapa = 'form'; await render(); },
-  async envEnviar(){
+  async envPreparar(){
     guardarEnv(); if (!ENV.laudo && !ENV.anexo) { toast('Escolha o que enviar.'); return; }
-    const v = await DB.get('vistorias', ENV.vid); const imv = await salvarContatoEnv(); const texto = $('#ep-msg').value; const assunto = $('#ep-assunto') ? $('#ep-assunto').value : '';
-    toast('Preparando os PDFs…', 8000);
+    const v = await DB.get('vistorias', ENV.vid); const imv = await salvarContatoEnv();
+    ENV.msgFinal = $('#ep-msg').value; ENV.assuntoFinal = $('#ep-assunto') ? $('#ep-assunto').value : '';
+    if (ENV.canal === 'whats' && !(imv.proprietarioFone || '').replace(/\D/g, '')) toast('Sem o WhatsApp do proprietário: o WhatsApp vai abrir para você escolher a conversa.', 6000);
+    else toast('Preparando os PDFs…', 8000);
     const arqs = [];
     if (ENV.laudo) arqs.push(await gerarLaudo(v.id, {blob: true}));
     if (ENV.anexo) arqs.push(await gerarAnexo(imv.id, ctDe(v), {blob: true}));
-    try { await navigator.clipboard.writeText(ENV.canal === 'email' ? assunto + '\n\n' + texto : texto); } catch(e){}
-    const files = arqs.filter(Boolean).map(a => new File([a.blob], a.nome, {type: 'application/pdf'}));
-    let modo = 'download';
-    if (navigator.canShare && navigator.canShare({files})) {
-      try { await navigator.share(ENV.canal === 'email' ? {files, title: assunto, text: texto} : {files, text: texto}); modo = 'share'; }
-      catch(e){ if (e && e.name === 'AbortError') { toast('Envio cancelado. A mensagem ficou copiada.', 4000); return; } }
-    }
-    if (modo === 'download') {
-      for (const a of arqs.filter(Boolean)) baixar(a.blob, a.nome);
-      const dig = (imv.proprietarioFone || '').replace(/\D/g, ''); const fone = dig.length === 10 || dig.length === 11 ? '55' + dig : dig;
-      const url = ENV.canal === 'email' ? 'mailto:' + encodeURIComponent(imv.proprietarioEmail || '') + '?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent(texto)
-        : 'https://wa.me/' + fone + '?text=' + encodeURIComponent(texto);
-      try { window.open(url, '_blank'); } catch(e){}
-      toast('Os PDFs foram baixados. Anexe-os na conversa ou no e-mail.', 7000);
-    }
-    ENV.etapa = 'conf'; await render(); window.scrollTo(0, 0);
+    ENV.arqs = arqs.filter(Boolean); clearTimeout(toastT); $('#toast').classList.add('hide'); ENV.etapa = 'passos'; ENV.feito = {}; await render(); window.scrollTo(0, 0);
   },
+  async envCopiar(){ try { await navigator.clipboard.writeText(ENV.canal === 'email' ? ENV.assuntoFinal + '\n\n' + ENV.msgFinal : ENV.msgFinal); toast('Mensagem copiada. É só colar na conversa.'); } catch(e){ prompt('Copie a mensagem:', ENV.msgFinal); } },
+  async envPdfs(){
+    const files = (ENV.arqs || []).map(a => new File([a.blob], a.nome, {type: 'application/pdf'}));
+    if (ehCelular() && navigator.canShare && navigator.canShare({files})) {
+      try { await navigator.share(ENV.canal === 'email' ? {files, title: ENV.assuntoFinal, text: ENV.msgFinal} : {files}); ENV.feito.pdf = true; await render(); return; }
+      catch(e){ if (e && e.name === 'AbortError') { toast('Compartilhamento cancelado.'); return; } }
+    }
+    for (const a of ENV.arqs || []) baixar(a.blob, a.nome);
+    ENV.feito.pdf = true; toast((ENV.arqs || []).length > 1 ? 'PDFs baixados. Arraste os arquivos para a conversa ou anexe no e-mail.' : 'PDF baixado. Arraste o arquivo para a conversa ou anexe no e-mail.', 6000); await render();
+  },
+  async envPronto(){ ENV.etapa = 'conf'; await render(); window.scrollTo(0, 0); },
+  async envVoltarForm(){ ENV.etapa = 'form'; await render(); },
   async envRegistrar(){
     const v = await DB.get('vistorias', ENV.vid); const cfg = await cfgLaudo(); const dia = diaLocal();
     v.envios = (v.envios || []).concat({id: uid(), em: agora(), dia, meio: $('#ep-meio').value, canal: ENV.canal, oque: [ENV.laudo && 'laudo', ENV.anexo && 'anexo'].filter(Boolean), versao: versaoDe(v), prazoAte: somaDias(dia, cfg.prazo)});

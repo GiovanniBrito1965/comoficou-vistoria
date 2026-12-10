@@ -117,7 +117,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-06';
+const VERSAO_APP = 'p2-06b';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -683,10 +683,12 @@ const VIEWS = {
     const coms = t.p.comodos.map(c => { const f = c.itens.filter(i => t.res[i.id] && t.res[i.id].e).length; const sg = t.sug.filter(s => s.comodoId === c.id).length;
       return `<button class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;text-align:left;width:100%" data-a="ir" data-v="comodo" data-id="${t.id}" data-c="${c.id}"><span class="pilha" style="gap:2px"><span class="serif" style="font-size:18px">${esc(c.nome)}</span><span class="small mut">${f} de ${c.itens.length} itens${sg ? ' · ' + sg + ' sugest' + (sg === 1 ? 'ão' : 'ões') : ''}</span></span><span class="tag ${f === c.itens.length ? 'g' : ''}">${f === c.itens.length ? 'Pronto' : 'Abrir'}</span></button>`; }).join('');
     const faltaPacote = t.p.pacote && !t.pacoteOk;
+    const vEsc = await DB.get('vistorias', t.id); const mesmoAparelho = !!(vEsc && ['em_campo', 'recebida'].includes(vEsc.status));
     return `${await topo()}<div class="estreito pilha">${voltar('campo', 'Vistorias')}
       <div><h1>${esc(t.p.imovel.nome)}</h1><p class="mut">${esc(nomeTipo(t.p))}${t.p.imovel.endereco ? ' · ' + esc(t.p.imovel.endereco) : ''}</p>${t.p.ref ? `<p class="small mut">Compara com a ${esc(nomeTipo(t.p.ref).toLowerCase())} de ${dataBR(t.p.ref.data)}</p>` : ''}</div>
       <div class="progresso" aria-label="Progresso"><div style="width:${pr.total ? Math.round(100*pr.feitos/pr.total) : 0}%"></div></div><p class="small mut">${pr.feitos} de ${pr.total} itens conferidos · ${pr.fotos} fotos</p>
-      ${t.status !== 'aberta' ? `<div class="aviso pilha"><b>Devolvida em ${dataHoraBR(t.devolvidaEm)}.</b><span class="small">Não apague nada até o escritório mandar o recibo. Se precisar, gere o pacote de novo.</span><div class="linha"><button class="btn btn-o" data-a="ir" data-v="devolver" data-id="${t.id}">Gerar o pacote de novo</button><button class="btn btn-l" data-a="reabrir" data-id="${t.id}">Reabrir para corrigir</button></div></div>` : ''}
+      ${t.status !== 'aberta' && mesmoAparelho ? `<div class="aviso pilha"><b>Devolvida em ${dataHoraBR(t.devolvidaEm)}.</b><span class="small">Este aparelho também é o escritório: toque em Entregar direto, sem precisar de recibo.</span><div class="linha"><button class="btn" style="max-width:100%;white-space:normal" data-a="entregarDireto" data-id="${t.id}">Entregar direto ao escritório deste aparelho</button><button class="btn btn-l" data-a="reabrir" data-id="${t.id}">Reabrir para corrigir</button></div></div>` : ''}
+      ${t.status !== 'aberta' && !mesmoAparelho ? `<div class="aviso pilha"><b>Devolvida em ${dataHoraBR(t.devolvidaEm)}.</b><span class="small">Não apague nada até o escritório mandar o recibo. Se precisar, gere o pacote de novo.</span><div class="linha"><button class="btn btn-o" data-a="ir" data-v="devolver" data-id="${t.id}">Gerar o pacote de novo</button><button class="btn btn-l" data-a="reabrir" data-id="${t.id}">Reabrir para corrigir</button></div></div>` : ''}
       ${faltaPacote ? `<div class="aviso pilha"><b>Falta o pacote de fotos de referência.</b><span class="small">O escritório mandou um arquivo .zip no WhatsApp. Toque nele, escolha "Salvar em Arquivos" e depois escolha o arquivo aqui.</span><label class="btn" style="align-self:flex-start">Escolher pacote<input type="file" class="hide" data-c="importarPacote" data-id="${t.id}"></label><span class="small mut">Dá para começar sem as fotos de referência, mas a comparação no local fica mais difícil.</span></div>` : ''}
       ${coms}
       <div class="fixo"><button class="btn" data-a="ir" data-v="devolver" data-id="${t.id}">Finalizar e devolver</button></div></div>`;
@@ -1116,7 +1118,14 @@ const C = {
       v.status = 'recebida'; v.recebidaEm = agora(); v.codigo = (await sha256hex(manU8)).slice(0, 10);
       let total = 0, feitos = 0; for (const c of v.comodos) for (const i of c.itens) { total++; if (v.resultados[i.id] && v.resultados[i.id].e) feitos++; }
       Object.assign(v.medidas, {devolucao: arq.size, fotosDevolucao: nf, itensTotal: total, itensConferidos: feitos});
+      // Mesmo aparelho: a vistoria de campo ainda está aqui e o pacote é o último gerado. Dá a baixa sozinho, sem recibo.
+      const tl = await DB.get('tarefas', v.id); let baixa = false;
+      if (tl && tl.status === 'devolvida' && tl.codigo === v.codigo) {
+        const fs = Object.values(tl.refFotos || {}); for (const f of fs) { const reg = await DB.get('fotos', f); if (reg && reg.tarefaId === tl.id) await DB.del('fotos', f); }
+        await DB.del('tarefas', tl.id); v.entregaDireta = true; baixa = true;
+      } else delete v.entregaDireta;
       await DB.put('vistorias', v); await medir('Pacote de devolução recebido', arq.size, nf + ' fotos · ' + feitos + '/' + total + ' itens');
+      if (baixa) { await DB.kv('papel', 'escritorio'); S.papel = 'escritorio'; }
       await backupAuto(); await ir('receber', {vid: v.id});
     } catch(e){ toast(e.message || 'Arquivo inválido.', 6000); }
   },

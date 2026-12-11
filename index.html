@@ -119,7 +119,7 @@ var FFL=(()=>{var lr=Object.defineProperty;var Gr=Object.getOwnPropertyDescripto
 <script>
 'use strict';
 /* ============ Constantes ============ */
-const VERSAO_APP = 'p2-12';
+const VERSAO_APP = 'p2-13';
 const DB_NOME = 'vistoria-app';
 const ESTADOS = ['Novo','Bom','Regular','Ruim'];
 const ORDEM = {Novo:0,Bom:1,Regular:2,Ruim:3};
@@ -347,7 +347,7 @@ async function hidratarFotos(){
     im.src = urlFoto.get(id);
   }
 }
-async function salvarFoto(blob, extra){ const id = uid(); await DB.put('fotos', Object.assign({id, blob, criadaEm: agora()}, extra)); return id; }
+async function salvarFoto(blob, extra){ const id = uid(); const sha = await sha256hex(new Uint8Array(await blob.arrayBuffer())); await DB.put('fotos', Object.assign({id, blob, criadaEm: agora(), sha}, extra)); return id; }
 
 /* ============ Medições ============ */
 async function medir(oque, b, extra){ await DB.put('medicoes', {id: uid(), quando: agora(), oque, bytes: b, extra: extra || ''}); }
@@ -427,7 +427,7 @@ async function permissaoPasta(dir, pedir){ if (!dir) return false; const o = {mo
 async function dadosParaBackup(){
   return { formato: 'vistoria-backup', versao: 1, app: VERSAO_APP, geradoEm: agora(),
     empresa: (await DB.kv('empresa')) || null, modelos: (await DB.kv('modelos')) || [], imoveis: await DB.all('imoveis'), vistorias: await DB.all('vistorias'), medicoes: await DB.all('medicoes'),
-    fotos: (await DB.all('fotos')).map(f => ({id: f.id, tipo: f.tipo, nome: f.nome, w: f.w, h: f.h, origem: f.origem, vistoriaId: f.vistoriaId, criadaEm: f.criadaEm, tiradaEm: f.tiradaEm, fonteData: f.fonteData})) };
+    fotos: (await DB.all('fotos')).map(f => ({id: f.id, tipo: f.tipo, nome: f.nome, w: f.w, h: f.h, origem: f.origem, vistoriaId: f.vistoriaId, criadaEm: f.criadaEm, tiradaEm: f.tiradaEm, fonteData: f.fonteData, sha: f.sha, hOrigem: f.hOrigem, hEm: f.hEm})) };
 }
 async function fazerBackup(pedir){
   const dir = await DB.kv('backupDir');
@@ -435,24 +435,27 @@ async function fazerBackup(pedir){
   const dados = await dadosParaBackup();
   const fdir = await dir.getDirectoryHandle('fotos', {create:true});
   const jaFeitas = (await DB.kv('fotosNoBackup')) || {};
+  const cf = await cifraAtual(); const ext = cf ? '.cfx' : '.json'; const grava = async (d, nome, conteudo) => { const fh = await d.getFileHandle(nome, {create:true}); const w = await fh.createWritable(); await w.write(conteudo); await w.close(); };
   let novas = 0;
   for (const meta of dados.fotos) {
     if (jaFeitas[meta.id]) continue;
     const f = await DB.get('fotos', meta.id); if (!f) continue;
-    const fh = await fdir.getFileHandle(meta.id + '.jpg', {create:true}); const w = await fh.createWritable(); await w.write(f.blob); await w.close();
+    if (cf) await grava(fdir, meta.id + '.cfx', await cifrar(cf.key, new Uint8Array(await f.blob.arrayBuffer()))); else await grava(fdir, meta.id + '.jpg', f.blob);
     jaFeitas[meta.id] = 1; novas++;
   }
-  const txt = JSON.stringify(dados);
-  const nomeDia = 'vistoria-dados-' + hojeArq() + '.json';
-  for (const nome of [nomeDia, 'vistoria-dados-ULTIMO.json']) { const fh = await dir.getFileHandle(nome, {create:true}); const w = await fh.createWritable(); await w.write(txt); await w.close(); }
+  const txt = JSON.stringify(dados); const conteudo = cf ? await cifrar(cf.key, new TextEncoder().encode(txt)) : txt;
+  if (cf) await grava(dir, 'chave-backup.json', arqChave(cf));
+  const nomeDia = 'vistoria-dados-' + hojeArq() + ext;
+  for (const nome of [nomeDia, 'vistoria-dados-ULTIMO' + ext]) await grava(dir, nome, conteudo);
   await DB.kv('fotosNoBackup', jaFeitas); await DB.kv('ultimoBackup', agora());
   return {novas, bytes: txt.length};
 }
 async function backupAuto(){ if (S.papel !== 'escritorio') return; try { await fazerBackup(false); } catch(e){ console.warn('backup', e); } }
 async function backupZip(){
-  const dados = await dadosParaBackup(); const arqs = [{nome:'dados.json', dados: new TextEncoder().encode(JSON.stringify(dados))}];
-  for (const meta of dados.fotos) { const f = await DB.get('fotos', meta.id); if (f) arqs.push({nome:'fotos/' + meta.id + '.jpg', dados: new Uint8Array(await f.blob.arrayBuffer())}); }
-  const z = zipar(arqs); baixar(z, 'vistoria-backup-' + hojeArq() + '.zip'); await DB.kv('ultimoBackup', agora()); await medir('Backup completo (arquivo)', z.size, dados.fotos.length + ' fotos');
+  const dados = await dadosParaBackup(); const cf = await cifraAtual(); const u = new TextEncoder().encode(JSON.stringify(dados));
+  const arqs = cf ? [{nome: 'chave-backup.json', dados: arqChave(cf)}, {nome: 'dados.cfx', dados: await cifrar(cf.key, u)}] : [{nome:'dados.json', dados: u}];
+  for (const meta of dados.fotos) { const f = await DB.get('fotos', meta.id); if (f) { const b = new Uint8Array(await f.blob.arrayBuffer()); arqs.push(cf ? {nome: 'fotos/' + meta.id + '.cfx', dados: await cifrar(cf.key, b)} : {nome:'fotos/' + meta.id + '.jpg', dados: b}); } }
+  const z = zipar(arqs); baixar(z, 'vistoria-backup-' + (cf ? 'cifrado-' : '') + hojeArq() + '.zip'); await DB.kv('ultimoBackup', agora()); await medir('Backup completo (arquivo)', z.size, dados.fotos.length + ' fotos');
 }
 async function restaurar(dados, pegarFoto){
   if (!dados || dados.formato !== 'vistoria-backup') throw new Error('Arquivo de backup não reconhecido.');
@@ -463,7 +466,7 @@ async function restaurar(dados, pegarFoto){
   for (const x of dados.vistorias) await DB.put('vistorias', x);
   for (const x of dados.medicoes || []) await DB.put('medicoes', x);
   let faltam = 0;
-  for (const m of dados.fotos) { const b = await pegarFoto(m.id); if (b) await DB.put('fotos', Object.assign({}, m, {blob: b})); else faltam++; }
+  for (const m of dados.fotos) { const b = await pegarFoto(m.id); if (b) await DB.put('fotos', Object.assign({}, m, {blob: b instanceof Blob ? b : new Blob([b], {type: m.tipo === 'pdf' ? 'application/pdf' : 'image/jpeg'})})); else faltam++; }
   await DB.kv('fotosNoBackup', {});
   return faltam;
 }
@@ -538,8 +541,8 @@ const VIEWS = {
       const ag = vistoriasDe(i.id).some(v => { const s = situacaoEnvio(v); return s && s.aguarda; });
       return `<button class="imv ${sel && sel.id === i.id ? 'sel' : ''}" data-a="ir" data-v="carteira" data-id="${i.id}"><span style="font-weight:600">${esc(i.nome)}</span>${st}${ag ? '<span class="small warn">Aguardando proprietário</span>' : ''}</button>`; }).join('');
     const selCel = sel && !p.lista ? `<div class="sel-cel"><label class="campo">Imóvel<select data-c="trocarImovel" style="font-weight:600">${S.imoveis.map(i => `<option value="${i.id}" ${i.id === sel.id ? 'selected' : ''}>${esc(i.nome)}</option>`).join('')}</select></label><div class="linha"><button class="btn btn-l" data-a="ir" data-v="carteira" data-id="${sel.id}" data-lista="1">Ver todos os imóveis (${S.imoveis.length})</button><button class="btn btn-l" data-a="ir" data-v="novoImovel">+ Cadastrar</button></div></div>` : '';
-    return `${await topo()}${selCel}<div class="layout ${selCel ? 'com-sel' : ''}"><nav class="lado" aria-label="Imóveis"><h2>Imóveis administrados</h2><p class="small mut" style="margin-bottom:8px">${S.imoveis.length} imóve${S.imoveis.length === 1 ? 'l' : 'is'}</p>${lista || '<p class="mut small">Nenhum imóvel ainda.</p>'}<button class="btn btn-o" style="margin-top:10px" data-a="ir" data-v="novoImovel">Cadastrar imóvel</button></nav>
-      <main class="princ">${sel ? await detalheImovel(sel, p.aba || 'linha', p.ct ? Number(p.ct) : 0) : '<div class="vazio"><h2>Comece cadastrando um imóvel</h2><p>O inventário nasce de um modelo e você ajusta ao imóvel.</p></div>'}</main></div>`;
+    return `${await topo()}${painelHTML(p.f, sel)}${selCel}<div class="layout ${selCel ? 'com-sel' : ''}"><nav class="lado" aria-label="Imóveis"><h2>Imóveis administrados</h2><p class="small mut" style="margin-bottom:8px">${S.imoveis.length} imóve${S.imoveis.length === 1 ? 'l' : 'is'}</p>${lista || '<p class="mut small">Nenhum imóvel ainda.</p>'}<button class="btn btn-o" style="margin-top:10px" data-a="ir" data-v="novoImovel">Cadastrar imóvel</button></nav>
+      <main class="princ">${p.f ? painelLista(p.f, sel) : sel ? await detalheImovel(sel, p.aba || 'linha', p.ct ? Number(p.ct) : 0) : '<div class="vazio"><h2>Comece cadastrando um imóvel</h2><p>O inventário nasce de um modelo e você ajusta ao imóvel.</p></div>'}</main></div>`;
   },
 
   async novoImovel(){
@@ -719,7 +722,7 @@ const VIEWS = {
   async enviarProp(p){
     const v = await DB.get('vistorias', p.vid); const imv = await DB.get('imoveis', v.imovelId); const cfg = await cfgLaudo(); const emp = (await DB.kv('empresa')) || {};
     const pedeAss = p.tipo === 'assinatura';
-    if (!ENV || ENV.vid !== v.id || !!ENV.ass !== pedeAss) ENV = {vid: v.id, laudo: true, anexo: pedeAss ? false : v.tipo === 'encerramento', canal: 'whats', retif: pedeAss ? false : !!p.retif, ass: pedeAss, etapa: 'form', msg: null, assunto: null};
+    if (!ENV || ENV.vid !== v.id || !!ENV.ass !== pedeAss) ENV = {vid: v.id, laudo: true, anexo: pedeAss ? false : v.tipo === 'encerramento', link: true, canal: 'whats', retif: pedeAss ? false : !!p.retif, ass: pedeAss, etapa: 'form', msg: null, assunto: null, cmp: []};
     const ct = contatoProp(imv); const prazoAte = somaDias(diaLocal(), cfg.prazo);
     const m = mensagemEnvio(imv, v, {canal: ENV.canal, laudo: ENV.laudo, anexo: ENV.anexo, retif: ENV.retif, ass: ENV.ass, prazoAte, prazoDias: cfg.prazo, emp});
     const msg = ENV.msg != null ? ENV.msg : m.texto, assunto = ENV.assunto != null ? ENV.assunto : m.assunto;
@@ -732,7 +735,11 @@ const VIEWS = {
         <div class="linha" style="flex-wrap:wrap"><button class="btn btn-o" data-a="${ENV.verClausula ? 'copiarClausula' : 'clausulaVer'}">${ENV.verClausula ? 'Copiar cláusula' : 'Ver modelo'}</button><button class="btn btn-l" data-a="clausulaOk">Já tenho a cláusula</button><button class="btn btn-l" data-a="clausulaDepois">Lembrar depois</button></div></div>` : ''}
       ${ENV.etapa === 'passos' ? passosEnvio(ENV, ct) : ''}
       ${ENV.etapa === 'conf' ? `<div class="card pilha" style="border:2px solid var(--ok)"><h3>O envio deu certo?</h3>
-        <p class="small">Registrar na linha do tempo: ${[ENV.laudo && 'laudo', ENV.anexo && 'anexo do histórico'].filter(Boolean).join(' + ')} enviado${ENV.laudo && ENV.anexo ? 's' : ''} a ${esc(ct.nome || 'proprietário(a)')} hoje, ${new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}, com prazo até <b>${dataDia(prazoAte)}</b>, por:</p>
+        <p class="small">Registrar na linha do tempo: ${[ENV.laudo && 'laudo', ENV.anexo && 'anexo do histórico'].filter(Boolean).join(' + ')} enviado${ENV.laudo && ENV.anexo ? 's' : ''} a ${esc(ct.nome || 'proprietário(a)')} hoje, ${new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}, com prazo até <b>${dataDia(prazoAte)} às 23h59</b>, por:</p>
+        <div class="pilha" id="ep-prazo" style="gap:2px;border:1px solid var(--line);border-radius:8px;padding:10px"><b class="small">Prazo</b><span class="small">Começa: ${dataBR(agora())} às ${new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})} (registro do envio)<br>Termina: <b>${dataDia(prazoAte)} às 23h59</b> (${cfg.prazo} dias corridos, sem contar o dia do envio)</span></div>
+        <div class="pilha" id="ep-cmp" style="gap:6px;border:1px solid var(--line);border-radius:8px;padding:10px"><b class="small">Comprovante do envio (recomendado)</b><span class="small mut">Print da conversa do WhatsApp ou do e-mail enviado, com a data e a hora aparecendo. Fica guardado com o laudo, com impressão digital, e entra no backup.</span>
+          ${(ENV.cmp || []).map(c => `<span class="small">📎 ${esc(c.nome)} · ${bytes(c.tam)} · SHA-256 <span class="hash">${hCurto(c.h)}</span></span>`).join('')}
+          <div><label class="btn btn-o">${(ENV.cmp || []).length ? 'Anexar outro comprovante' : 'Anexar comprovante'}<input type="file" class="hide" accept="image/*,application/pdf" multiple data-c="envCmp"></label></div></div>
         <label class="campo">Meio<select id="ep-meio">${MEIOS.map(x => `<option ${x === (ENV.canal === 'email' ? 'E-mail' : 'WhatsApp') ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
         <div class="linha"><button class="btn" data-a="envRegistrar">Sim, registrar envio</button><button class="btn btn-l" data-a="envNaoEnviei">Não enviei</button></div></div>` : ''}
       <div class="card pilha"><h3>Proprietário(a)</h3>
@@ -741,6 +748,7 @@ const VIEWS = {
         <h3 style="margin-top:6px">O que enviar</h3>
         ${ck('laudo', 'Laudo da ' + esc(nomeTipo(v).toLowerCase()) + (versaoDe(v) > 1 ? ' · versão ' + versaoDe(v) : ''), dataBR(v.recebidaEm || v.criadaEm) + ' · PDF')}
         ${nAnexo ? ck('anexo', 'Anexo do histórico do contrato', nAnexo + ' vistoria' + (nAnexo === 1 ? '' : 's') + ' concluída' + (nAnexo === 1 ? '' : 's') + ' · PDF') : ''}
+        ${ENV.laudo ? ck('link', 'Link para o proprietário responder pelo celular', 'Ele abre o laudo resumido, marca "De acordo" ou aponta os itens, e a resposta volta para cá pronta para registrar.') : ''}
         <h3 style="margin-top:6px">Mensagem</h3>
         <div class="abas" style="margin:0"><button class="aba ${ENV.canal === 'whats' ? 'sel' : ''}" data-a="envCanal" data-v="whats">WhatsApp</button><button class="aba ${ENV.canal === 'email' ? 'sel' : ''}" data-a="envCanal" data-v="email">E-mail</button></div>
         ${ENV.canal === 'email' ? `<label class="campo">Assunto<input id="ep-assunto" data-c="envAssunto" value="${esc(assunto)}"></label>` : ''}
@@ -763,6 +771,7 @@ const VIEWS = {
         ${p.tipo === 'confirmacao' ? '<p class="small mut">O selo da entrada passa a "Confirmado pelo proprietário".</p>' : '<p class="small mut">Depois você escolhe: retificar o laudo, se ele tiver razão, ou manter e responder.</p>'}`;
     return `${await topo()}<div class="wrap" style="max-width:640px"><div class="pilha">${voltar('carteira', 'Voltar ao imóvel', `data-id="${imv.id}" data-aba="linha"`)}
       <h1>${tit}</h1><p class="mut">${esc(imv.nome)} · laudo da ${esc(nomeTipo(v).toLowerCase())} de ${dataBR(v.recebidaEm || v.criadaEm)}</p>
+      ${p.tipo !== 'responder' ? `<div class="card pilha" id="cola-resp"><h3>Resposta pelo link</h3><p class="small">Se o proprietário respondeu pelo link do laudo, cole aqui a mensagem que ele mandou (ou toque no link dela neste aparelho). A resposta entra sozinha, com os itens apontados.</p><textarea id="rs-cola" rows="3" placeholder="Cole aqui a mensagem do proprietário"></textarea><div><button class="btn btn-o" data-a="colarRespProp">Registrar a resposta do link</button></div></div><h3 style="margin:6px 0 0">Ou registre à mão</h3>` : ''}
       <div class="card pilha">${campos}<div><button class="btn" data-a="salvarResposta" data-vid="${v.id}" data-tipo="${p.tipo}" data-mid="${p.mid || ''}">Salvar</button></div></div></div></div>`;
   },
 
@@ -826,6 +835,7 @@ const VIEWS = {
         <div><button class="btn" data-a="salvarEmpresa">Salvar dados da empresa</button></div></div>
       <div class="card pilha"><h3>Laudo e envio ao proprietário</h3><p class="small mut">A última página do laudo traz a assinatura do vistoriador e um quadro de ciência com o prazo para o proprietário se manifestar. O prazo também vai na mensagem de envio.</p>
         <div class="linha" style="flex-wrap:wrap;align-items:flex-end"><label class="campo" style="max-width:260px">Prazo para manifestação (dias corridos)<input id="lc-prazo" type="number" min="1" value="${lcfg.prazo}"></label><label class="campo" style="max-width:300px">Prazo para a administradora responder (dias corridos)<input id="lc-resp" type="number" min="1" value="${lcfg.prazoResp}"></label></div>
+        <p class="small mut" id="lc-contagem">Contagem: dias corridos, sem contar o dia do envio; o prazo termina às 23h59 do último dia. Confirme com o advogado se é a forma prevista no seu contrato.</p>
         <label class="campo">Texto da ciência (use {prazo} para o número de dias)<textarea id="lc-texto" rows="3" placeholder="${esc(CIENCIA_PADRAO)}">${esc(lcfg.texto)}</textarea></label>
         <label class="linha" style="gap:8px;align-items:flex-start"><input type="checkbox" id="lc-resumo" ${lcfg.resumo ? 'checked' : ''} style="width:20px;height:20px;flex:none"><span>Quadro de resumo na 1ª página do laudo<br><span class="small mut">As caixas com itens, iguais, pioraram e faltando. Desligado, a 1ª página fica só com a tabela de dados; as diferenças continuam em cada item.</span></span></label>
         <label class="linha" style="gap:8px;align-items:flex-start"><input type="checkbox" id="lc-local" ${lcfg.local ? 'checked' : ''} style="width:20px;height:20px;flex:none"><span>Oferecer ao vistoriador o registro de localização<br><span class="small mut">Ele decide se registra. Vale para as vistorias enviadas a partir de agora.</span></span></label>
@@ -844,7 +854,10 @@ const VIEWS = {
           <div class="linha"><button class="btn" data-a="escolherPasta">${dir ? 'Trocar pasta' : 'Escolher pasta'}</button>${dir ? `<button class="btn btn-o" data-a="reativarBackup">${ok ? 'Fazer backup agora' : 'Reativar'}</button>` : ''}</div>`
         : `<p class="warn small">Neste aparelho ou navegador o backup automático não está disponível. Baixe o backup sempre que fizer mudanças e guarde fora do aparelho.</p><p>Último backup: <b>${ult ? dataHoraBR(ult) : 'nunca'}</b></p>`}
         <div class="linha"><button class="btn btn-o" data-a="backupZip">Baixar backup completo (.zip)</button></div>
+        ${cifraHTML(await cifraAtual(), temPasta() && !!dir)}
+        ${await recuperacaoHTML(temPasta() && !!dir)}
         <h3 style="margin-top:8px">Restaurar</h3><p class="small mut">Substitui todos os dados deste aparelho pelos do backup.</p>
+        <label class="campo" style="max-width:320px">Senha do backup (se for cifrado)<input id="rs-senha" type="password" autocomplete="current-password"></label>
         <div class="linha">${temPasta() ? '<button class="btn btn-o" data-a="restaurarPasta">Restaurar de uma pasta de backup</button>' : ''}<label class="btn btn-o">Restaurar de um .zip<input type="file" accept=".zip" class="hide" data-c="restaurarZip"></label></div></div>` : ''}
       <div class="card pilha"><h3>Medições do protótipo</h3><p class="small mut">Tamanhos registrados para a prova de conceito.</p>
         ${med.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px"><thead><tr><th style="text-align:left;padding:6px">Quando</th><th style="text-align:left;padding:6px">O quê</th><th style="text-align:right;padding:6px">Tamanho</th><th style="text-align:left;padding:6px">Detalhe</th></tr></thead><tbody>${med.map(m => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px">${dataHoraBR(m.quando)}</td><td style="padding:6px">${esc(m.oque)}</td><td style="padding:6px;text-align:right">${bytes(m.bytes)}</td><td style="padding:6px" class="mut">${esc(m.extra)}</td></tr>`).join('')}</tbody></table></div><div><button class="btn btn-o" data-a="copiarMedicoes">Copiar medições</button></div>` : '<p class="small mut">Nada medido ainda.</p>'}</div>
@@ -1034,7 +1047,7 @@ function situacaoEnvio(v){
   const ap = assValidas(v).find(a => a.papel === 'prop'); if (ap) return {cls: 'g', txt: 'Assinado pelo proprietário em ' + dataDia(ap.dia)};
   if (v.confirmacao && v.confirmacao.dia >= e.dia) return {cls: 'g', txt: 'Confirmado pelo proprietário em ' + dataDia(v.confirmacao.dia)};
   if (diaLocal() > e.prazoAte) return ms.some(m => m.dia >= e.dia) ? {cls: 'b', txt: 'Prazo encerrado · manifestação respondida'} : {cls: 'g', txt: 'Sem objeção no prazo'};
-  return {cls: 'w', txt: (v.tipo === 'entrada' ? 'Aguardando confirmação até ' : 'Prazo para manifestação até ') + dataDia(e.prazoAte), aguarda: true};
+  return {cls: 'w', txt: (v.tipo === 'entrada' ? 'Aguardando confirmação até ' : 'Prazo para manifestação até ') + dataDia(e.prazoAte) + ' às 23h59', aguarda: true};
 }
 const descRet = (it, sep) => it.incluido ? 'incluído na vistoria (' + (it.depois.e || '-') + (it.qtd > 1 ? ', ' + (it.depois.q ?? it.qtd) : '') + ')'
   : [(it.antes.e || '-') + (it.qtd > 1 ? ', ' + (it.antes.q ?? it.qtd) : '') + ' → ' + (it.depois.e || '-') + (it.qtd > 1 ? ', ' + (it.depois.q ?? it.qtd) : ''), (it.depois.o || '') !== (it.antes.o || '') && it.depois.o ? 'observação: "' + it.depois.o + '"' : '', it.fotos ? it.fotos + ' foto' + (it.fotos === 1 ? '' : 's') + ' incluída' + (it.fotos === 1 ? '' : 's') : ''].filter(Boolean).join(sep || ' · ');
@@ -1112,14 +1125,16 @@ function eventosVistoria(imv, v){
   const ev = [{d: v.criadaEm, h: eventoVistoria(imv, v)}];
   const envios = v.envios || []; const sit = situacaoEnvio(v);
   envios.forEach((e, k) => { const ult = k === envios.length - 1;
-    ev.push({d: e.em, dl: dataBR(e.em), h: `<b>${e.ass ? 'Pedido de assinatura enviado ao proprietário' : (k ? 'Reenviado' : 'Enviado') + ' ao proprietário'}</b><span class="small mut">${dataHoraBR(e.em)} · ${esc(e.meio)} · ${e.oque.map(x => x === 'laudo' ? 'laudo' + (e.versao > 1 ? ' versão ' + e.versao : '') : 'anexo do histórico').join(' + ')}</span>
-      ${ult && sit ? `<span><span class="tag ${sit.cls}">${esc(sit.txt)}</span></span>` : `<span class="small mut">prazo até ${dataDia(e.prazoAte)}</span>`}
+    ev.push({d: e.em, dl: dataBR(e.em), h: `<b>${e.ass ? 'Pedido de assinatura enviado ao proprietário' : (k ? 'Reenviado' : 'Enviado') + ' ao proprietário'}</b><span class="small mut">${dataHoraBR(e.em)} · ${esc(e.meio)} · ${e.oque.map(x => x === 'laudo' ? 'laudo' + (e.versao > 1 ? ' versão ' + e.versao : '') : 'anexo do histórico').join(' + ')}${e.link ? ' · com link para responder' : ''}</span>
+      ${e.pdfH ? `<span class="small mut">PDF enviado · SHA-256 <span class="hash">${hMeio(e.pdfH)}</span></span>` : ''}
+      <span class="linha" style="flex-wrap:wrap;gap:4px">${cmpHTML(e.comprovantes)}<label class="btn btn-l" style="padding:0">+ Comprovante do envio<input type="file" class="hide" accept="image/*,application/pdf" multiple data-c="cmpDepois" data-vid="${v.id}" data-eid="${e.id}"></label></span>
+      ${ult && sit ? `<span><span class="tag ${sit.cls}">${esc(sit.txt)}</span></span>` : `<span class="small mut">prazo de ${dataHoraBR(e.em)} até ${dataDia(e.prazoAte)} às 23h59</span>`}
       ${ult ? `<div class="linha"><button class="btn btn-l" data-a="ir" data-v="resposta" data-vid="${v.id}" data-tipo="manifestacao">Registrar manifestação</button>${v.tipo === 'entrada' && !(v.confirmacao && v.confirmacao.dia >= e.dia) ? `<button class="btn btn-l" data-a="ir" data-v="resposta" data-vid="${v.id}" data-tipo="confirmacao">Registrar "De acordo"</button>` : ''}<button class="btn btn-l" data-a="ir" data-v="enviarProp" data-vid="${v.id}">Reenviar</button></div>` : ''}`}); });
   for (const a of v.assinaturas || []) ev.push({d: a.em, dl: a.forma === 'tela' ? dataBR(a.em) : dataDia(a.dia), h: `<b>${PAPEIS[a.papel]} ${a.forma === 'tela' ? 'assinou na tela' : 'assinou ' + FORMAS[a.forma]}</b><span class="small mut">${assQuando(a)} · ${esc(a.nome)}${a.versao !== versaoDe(v) ? ' · versão ' + a.versao + ' (o laudo mudou depois)' : ''}</span>`});
-  if (v.confirmacao) ev.push({d: v.confirmacao.dia + 'T23:58', dl: dataDia(v.confirmacao.dia), h: `<b>Proprietário confirmou ("De acordo")</b><span class="small mut">${dataDia(v.confirmacao.dia)} · ${esc(v.confirmacao.meio)}${v.confirmacao.texto ? ' · "' + esc(v.confirmacao.texto) + '"' : ''}</span>`});
+  if (v.confirmacao) ev.push({d: v.confirmacao.link ? v.confirmacao.em : v.confirmacao.dia + 'T23:58', dl: dataDia(v.confirmacao.dia), h: `<b>Proprietário confirmou ("De acordo")${v.confirmacao.link ? ' pelo link' : ''}</b><span class="small mut">${dataDia(v.confirmacao.dia)} · ${esc(v.confirmacao.meio)}${v.confirmacao.texto ? ' · "' + esc(v.confirmacao.texto) + '"' : ''}</span>`});
   for (const m of v.manifestacoes || []) {
     const r = m.retificacaoId && (v.retificacoes || []).find(x => x.id === m.retificacaoId);
-    ev.push({d: m.dia + 'T23:59', dl: dataDia(m.dia), h: `<b>Proprietário se manifestou</b><span class="small mut">${dataDia(m.dia)} · ${esc(m.meio)} · sobre o laudo da ${esc(nomeTipo(v).toLowerCase())}</span><div class="aviso small" style="margin:4px 0;background:#FBF3E8">"${esc(m.texto)}"${m.resposta ? `<br><span class="mut">Resposta da administradora: ${esc(m.resposta)}</span>` : ''}</div>
+    ev.push({d: m.link ? m.em : m.dia + 'T23:59', dl: dataDia(m.dia), h: `<b>${m.link ? 'Proprietário se manifestou pelo link' : 'Proprietário se manifestou'}</b><span class="small mut">${m.link ? dataHoraBR(m.em) + ' · ' + esc(m.nome || '') + ' · ' + (m.itens || []).length + ' ite' + ((m.itens || []).length === 1 ? 'm' : 'ns') + ' apontado' + ((m.itens || []).length === 1 ? '' : 's') : dataDia(m.dia) + ' · ' + esc(m.meio)} · sobre o laudo da ${esc(nomeTipo(v).toLowerCase())}</span><div class="aviso small" style="margin:4px 0;background:#FBF3E8">${m.link ? esc(m.texto).replace(/\n/g, '<br>') : '"' + esc(m.texto) + '"'}${m.resposta ? `<br><span class="mut">Resposta da administradora: ${esc(m.resposta)}</span>` : ''}</div>
       ${m.status === 'aberta' ? `<div class="linha"><button class="btn btn-o" data-a="ir" data-v="retificar" data-vid="${v.id}" data-mid="${m.id}">Retificar o laudo</button><button class="btn btn-l" data-a="ir" data-v="resposta" data-vid="${v.id}" data-tipo="responder" data-mid="${m.id}">Manter e responder</button></div>`
         : `<span><span class="tag ${m.status === 'retificada' ? 'b' : 'g'}">${m.status === 'retificada' ? 'Laudo retificado em ' + dataBR(r ? r.em : m.resolvidaEm) : 'Respondida em ' + dataBR(m.resolvidaEm)}</span></span>`}`});
   }
@@ -1151,7 +1166,10 @@ function passosEnvio(E, ct){
       <div class="linha" style="flex-wrap:wrap"><a class="btn" id="ep-mail" style="white-space:normal;max-width:100%;text-align:center" href="${esc(url)}">Abrir o e-mail com a mensagem</a><button class="btn btn-l" data-a="envCopiar">Copiar mensagem</button></div>`);
     p2 = passo(2, 'PDFs', `<span class="small mut">Baixa ${pdfs} no computador. Anexe no e-mail antes de enviar.</span><div><button class="btn" data-a="envPdfs">Baixar ${pdfs}</button></div>`);
   }
-  const ult = p2 ? 3 : 2;
+  let p3 = '';
+  if (E.linkProp && E.canal === 'whats') { const url3 = 'https://wa.me/' + fone + '?text=' + encodeURIComponent(textoLinkProp(E.linkProp, true));
+    p3 = passo(3, 'Link para responder', `<span class="small mut">Uma mensagem curta só com o link, logo depois dos PDFs. ${esc(nome)} toca, responde "De acordo" ou aponta os itens, e a resposta volta para você.</span><div class="linha" style="flex-wrap:wrap"><a class="btn btn-o" id="ep-link" style="white-space:normal;max-width:100%;text-align:center" href="${esc(url3)}" target="_blank" rel="noopener">Enviar o link para responder</a></div>`); }
+  const ult = (p2 ? 3 : 2) + (p3 ? 1 : 0); p2 += p3;
   return `<div class="card pilha" id="ep-passos" style="border:2px solid var(--acc);gap:0"><h3 style="margin-bottom:4px">Enviar em ${ult} passos</h3><span class="small mut">${E.arqs.map(a => esc(a.nome) + ' (' + bytes(a.blob.size) + ')').join(' · ')}</span>
     ${p1}${p2}${passo(ult, 'Registrar', `<span class="small mut">Depois de enviar, registre na linha do tempo. O prazo começa a contar hoje.</span><div class="linha" style="flex-wrap:wrap"><button class="btn btn-o" data-a="envPronto">Pronto, já enviei</button><button class="btn btn-l" data-a="envVoltarForm">Voltar e mudar a mensagem</button></div>`)}</div>`;
 }
@@ -1165,14 +1183,14 @@ function retEd(v, id){ if (!RET.itens[id]) { let it = null; for (const c of v.co
 async function detalheImovel(imv, aba, ctVer){
   const nAt = ctAtual(imv);
   // Contrato antigo: só consulta (linha do tempo e laudos).
-  if (ctVer && ctVer !== nAt) return contratoAntigo(imv, ctVer);
+  if (ctVer && ctVer !== nAt) return await contratoAntigo(imv, ctVer);
   const vs = vistoriasDe(imv.id); const vc = emCampo(imv.id);
   const prox = proximoTipo(imv.id);
   const encerrado = encerramentoDe(imv.id);
   const sp = entradaConcluida(imv.id) ? situacaoPeriodica(imv) : null;
   let corpo = '';
   if (aba === 'linha') {
-    const ev = [];
+    await prepararInteg(vs); const ev = [];
     for (const v of vs) ev.push(...eventosVistoria(imv, v));
     for (const m of imv.mudancas || []) if (ctDe(m) === nAt) ev.push({d: m.data, h: `<b>${m.tipo === 'periodo' ? 'Contrato' : 'Inventário'}: ${esc(m.texto)}</b><span class="small mut">${esc(m.comodo)}</span>`});
     if (nAt > 1) ev.push({d: imv.contratoIniciadoEm || (imv.contratoDesde + 'T00:00'), dl: imv.contratoDesde ? dataBR(imv.contratoDesde + 'T12:00') : '', h: `<b>Contrato ${nAt} iniciado</b><span class="small mut">${[imv.proprietario && 'Proprietário(a) ' + imv.proprietario, 'periódica ' + (PERIODOS[imv.periodicidade || 'anual'] || PERIODOS.anual).n.toLowerCase(), 'inventário de partida: ' + (imv.itensNoInicio != null ? imv.itensNoInicio : itensAtivos(imv).length) + ' itens'].filter(Boolean).map(esc).join(' · ')}</span>`});
@@ -1205,11 +1223,11 @@ async function detalheImovel(imv, aba, ctVer){
 }
 function eventoVistoria(imv, v){
   return `<b class="serif" style="font-size:18px">${esc(nomeTipo(v))}</b><span class="small mut">${v.status === 'concluida' ? 'Concluída em ' + dataBR(v.concluidaEm) : v.status === 'recebida' ? 'Devolução recebida, a conferir' : 'Em campo desde ' + dataBR(v.enviadaEm)}${v.vistoriador ? ' · ' + esc(v.vistoriador) : ''}${v.medidas && v.medidas.itensConferidos != null ? ' · ' + v.medidas.itensConferidos + ' itens conferidos' : ''}</span>
-      <div class="linha">${v.status === 'em_campo' ? `<button class="btn btn-l" data-a="ir" data-v="enviar" data-id="${imv.id}" data-vid="${v.id}">Ver o link</button>` : `<button class="btn btn-l" data-a="ir" data-v="conferir" data-vid="${v.id}">${v.status === 'recebida' ? 'Conferir' : 'Ver o que mudou'}</button><button class="btn btn-l" data-a="laudo" data-vid="${v.id}">Laudo PDF${versaoDe(v) > 1 ? ' (versão ' + versaoDe(v) + ')' : ''}</button>${v.status === 'concluida' ? `<button class="btn btn-l" data-a="ir" data-v="enviarProp" data-vid="${v.id}">Enviar ao proprietário</button><button class="btn btn-o" data-a="ir" data-v="assinaturas" data-vid="${v.id}">Assinaturas</button><button class="btn btn-l" data-a="ir" data-v="retificar" data-vid="${v.id}">Retificar laudo</button>` : ''}`}</div>${v.status === 'concluida' && selaAss(v) ? `<span><span class="tag ${selaAss(v).cls}" data-selo="ass">${esc(selaAss(v).txt)}</span></span>` : ''}`;
+      <div class="linha">${v.status === 'em_campo' ? `<button class="btn btn-l" data-a="ir" data-v="enviar" data-id="${imv.id}" data-vid="${v.id}">Ver o link</button>` : `<button class="btn btn-l" data-a="ir" data-v="conferir" data-vid="${v.id}">${v.status === 'recebida' ? 'Conferir' : 'Ver o que mudou'}</button><button class="btn btn-l" data-a="laudo" data-vid="${v.id}">Laudo PDF${versaoDe(v) > 1 ? ' (versão ' + versaoDe(v) + ')' : ''}</button>${v.status === 'concluida' ? `<button class="btn btn-l" data-a="ir" data-v="enviarProp" data-vid="${v.id}">Enviar ao proprietário</button><button class="btn btn-o" data-a="ir" data-v="assinaturas" data-vid="${v.id}">Assinaturas</button><button class="btn btn-l" data-a="ir" data-v="retificar" data-vid="${v.id}">Retificar laudo</button>` : ''}`}</div>${v.status === 'concluida' && selaAss(v) ? `<span><span class="tag ${selaAss(v).cls}" data-selo="ass">${esc(selaAss(v).txt)}</span></span>` : ''}${integHTML(v)}`;
 }
-function contratoAntigo(imv, n){
+async function contratoAntigo(imv, n){
   const c = contratoInfo(imv, n); const vs = vistoriasDe(imv.id, n);
-  const ev = vs.flatMap(v => eventosVistoria(imv, v));
+  await prepararInteg(vs); const ev = vs.flatMap(v => eventosVistoria(imv, v));
   for (const m of imv.mudancas || []) if (ctDe(m) === n) ev.push({d: m.data, h: `<b>${m.tipo === 'periodo' ? 'Contrato' : 'Inventário'}: ${esc(m.texto)}</b><span class="small mut">${esc(m.comodo)}</span>`});
   ev.sort((a,b) => (a.d||'').localeCompare(b.d||''));
   return `<div class="pilha" style="gap:2px"><h1 style="font-size:30px">${esc(imv.nome)}</h1><p class="mut small">${[imv.endereco, c.proprietario && 'proprietário(a) ' + c.proprietario].filter(Boolean).map(esc).join(' · ')}</p></div>
@@ -1285,7 +1303,7 @@ document.addEventListener('click', e => { const inp = e.target.closest('label') 
 /* ============ Ações ============ */
 async function salvarImovelAtual(imv){ await DB.put('imoveis', imv); await backupAuto(); }
 const A = {
-  async ir(d){ const p = {}; for (const k of ['id','vid','c','aba','todos','ct','m','lista','tipo','mid','retif']) if (d[k]) p[k] = d[k]; await ir(d.v, p); },
+  async ir(d){ const p = {}; for (const k of ['id','vid','c','aba','todos','ct','m','lista','tipo','mid','retif','f']) if (d[k]) p[k] = d[k]; await ir(d.v, p); },
   async ajustes(){ await ir('ajustes'); },
   async copiar(d){ await copiar(d.t); },
   async papel(d){ if (d.v === 'escritorio' && !temPasta() && !d.ok) { await ir('avisoEscritorio'); return; }
@@ -1401,7 +1419,7 @@ const A = {
       const vc = v.comodos.find(x => x.id === c.id); if (vc) vc.itens.push({id: it.id, nome: it.nome, qtd: 1, mudanca: {tipo: 'incluido', data: it.incluidoEm, motivo: it.motivo}}); v.resultados[it.id] = {e: s.e || 'Bom', q: 1, o: s.obs || '', f: s.f || []}; }
     await DB.put('vistorias', v); await backupAuto(); await render();
   },
-  async concluir(d){ const v = await DB.get('vistorias', d.vid); if (!confirm('Concluir a vistoria? Ela vira a referência da próxima.')) return; v.status = 'concluida'; v.concluidaEm = agora(); await DB.put('vistorias', v); await DB.del('kv', 'pacote:' + v.id); await backupAuto(); toast('Vistoria concluída.'); await render(); },
+  async concluir(d){ const v = await DB.get('vistorias', d.vid); if (!confirm('Concluir a vistoria? Ela vira a referência da próxima.')) return; v.status = 'concluida'; v.concluidaEm = agora(); await selarVersao(v); await DB.put('vistorias', v); await DB.del('kv', 'pacote:' + v.id); await backupAuto(); toast('Vistoria concluída.'); await render(); },
   async envCanal(d){ guardarEnv(); ENV.canal = d.v; ENV.msg = null; ENV.assunto = null; await render(); },
   async envRefazer(){ ENV.msg = null; ENV.assunto = null; await render(); },
   async envOutro(){ guardarEnv(); await salvarContatoEnv(); ENV.etapa = 'conf'; await render(); window.scrollTo(0, 0); },
@@ -1415,6 +1433,11 @@ const A = {
     const arqs = [];
     if (ENV.laudo) arqs.push(await gerarLaudo(v.id, {blob: true}));
     if (ENV.anexo) arqs.push(await gerarAnexo(imv.id, ctDe(v), {blob: true}));
+    const cfgE = await cfgLaudo(); const empE = (await DB.kv('empresa')) || {}; const vE = await DB.get('vistorias', v.id);
+    ENV.hLaudo = ENV.laudo && arqs[0] ? arqs[0].h : null; ENV.hAnexo = ENV.anexo ? arqs[arqs.length - 1].h : null;
+    ENV.linkProp = ENV.laudo && ENV.link ? await linkProprietario(vE, imv, empE, somaDias(diaLocal(), cfgE.prazo)) : null;
+    if (ENV.hLaudo) ENV.msgFinal += '\n\nImpressão digital do laudo (SHA-256): ' + ENV.hLaudo;
+    if (ENV.linkProp && ENV.canal === 'email') ENV.msgFinal += '\n\n' + textoLinkProp(ENV.linkProp, false);
     ENV.arqs = arqs.filter(Boolean); clearTimeout(toastT); $('#toast').classList.add('hide'); ENV.etapa = 'passos'; ENV.feito = {}; await render(); window.scrollTo(0, 0);
   },
   async envCopiar(){ try { await navigator.clipboard.writeText(ENV.canal === 'email' ? ENV.assuntoFinal + '\n\n' + ENV.msgFinal : ENV.msgFinal); toast('Mensagem copiada. É só colar na conversa.'); } catch(e){ prompt('Copie a mensagem:', ENV.msgFinal); } },
@@ -1451,7 +1474,7 @@ const A = {
     if (!f) { toast('Escolha o arquivo PDF assinado.'); return; }
     const cab = new TextDecoder().decode(new Uint8Array(await f.slice(0, 5).arrayBuffer()));
     if (cab !== '%PDF-') { toast('Esse arquivo não é um PDF.', 5000); return; }
-    const docId = 'doc-' + uid(); await DB.put('fotos', {id: docId, blob: new Blob([f], {type: 'application/pdf'}), tipo: 'pdf', nome: f.name, vistoriaId: v.id, criadaEm: agora()});
+    const docId = 'doc-' + uid(); const docBlob = new Blob([f], {type: 'application/pdf'}); await DB.put('fotos', {id: docId, blob: docBlob, tipo: 'pdf', nome: f.name, vistoriaId: v.id, criadaEm: agora(), sha: await hashBlob(docBlob)});
     const dia = $('#aa-dia').value || diaLocal(); const imv = await DB.get('imoveis', v.imovelId); const emp = (await DB.kv('empresa')) || {}; const ss = assinantes(v, imv, emp);
     const cod = await codigoLaudo(v);
     for (const papel of quem) { const sa = ss.find(x => x.papel === papel) || {};
@@ -1464,7 +1487,8 @@ const A = {
   async abrirDocAss(d){ const f = await DB.get('fotos', d.id); if (!f) { toast('Arquivo não encontrado neste aparelho.'); return; } baixar(new Blob([f.blob], {type: 'application/pdf'}), f.nome || 'laudo-assinado.pdf'); },
   async envRegistrar(){
     const v = await DB.get('vistorias', ENV.vid); const cfg = await cfgLaudo(); const dia = diaLocal();
-    v.envios = (v.envios || []).concat({id: uid(), em: agora(), dia, meio: $('#ep-meio').value, canal: ENV.canal, oque: [ENV.laudo && 'laudo', ENV.anexo && 'anexo'].filter(Boolean), versao: versaoDe(v), prazoAte: somaDias(dia, cfg.prazo), ass: ENV.ass || undefined});
+    v.envios = (v.envios || []).concat(Object.assign({id: uid(), em: agora(), dia, meio: $('#ep-meio').value, canal: ENV.canal, oque: [ENV.laudo && 'laudo', ENV.anexo && 'anexo'].filter(Boolean), versao: versaoDe(v), prazoAte: somaDias(dia, cfg.prazo), ass: ENV.ass || undefined},
+      ENV.hLaudo ? {pdfH: ENV.hLaudo} : {}, ENV.hAnexo ? {anexoH: ENV.hAnexo} : {}, ENV.linkProp ? {link: true} : {}, (ENV.cmp || []).length ? {comprovantes: ENV.cmp} : {}));
     await DB.put('vistorias', v); ENV = null; await backupAuto(); toast('Envio registrado na linha do tempo.');
     await ir('carteira', {id: v.imovelId, aba: 'linha'});
   },
@@ -1508,7 +1532,7 @@ const A = {
     if (!ret.itens.length) { toast('Nada mudou em relação ao laudo atual.', 4000); return; }
     for (const ed of Object.values(RET.itens)) for (const fid of ed.novas) { const f = await DB.get('fotos', fid); if (f) { f.vistoriaId = v.id; delete f.pendente; await DB.put('fotos', f); } }
     if (m) { m.status = 'retificada'; m.retificacaoId = ret.id; m.resolvidaEm = ret.em; }
-    v.retificacoes = (v.retificacoes || []).concat(ret);
+    v.retificacoes = (v.retificacoes || []).concat(ret); await selarVersao(v);
     await DB.put('vistorias', v); if (RET.novos.length) await DB.put('imoveis', imv);
     RET = null; ENV = null; await backupAuto(); toast('Retificação salva. Agora envie a versão ' + versaoDe(v) + ' ao proprietário.', 5000);
     await ir('enviarProp', {vid: v.id, retif: 1});
@@ -1526,8 +1550,8 @@ const A = {
   async backupZip(){ toast('Montando o backup…'); await backupZip(); await render(); },
   async restaurarPasta(){
     if (!confirm('Restaurar substitui todos os dados deste aparelho. Continuar?')) return;
-    try { const dir = await window.showDirectoryPicker({mode: 'read'}); const fh = await dir.getFileHandle('vistoria-dados-ULTIMO.json'); const dados = JSON.parse(await (await fh.getFile()).text()); let fdir = null; try { fdir = await dir.getDirectoryHandle('fotos'); } catch(e){}
-      const faltam = await restaurar(dados, async id => { if (!fdir) return null; try { return await (await fdir.getFileHandle(id + '.jpg')).getFile(); } catch(e){ return null; } });
+    try { const dir = await window.showDirectoryPicker({mode: 'read'}); const bk = await abrirBackup({dir}, ($('#rs-senha') || {}).value || '');
+      const faltam = await restaurar(bk.dados, bk.pegarFoto);
       toast('Restaurado.' + (faltam ? ' ' + faltam + ' fotos não encontradas.' : ''), 5000); } catch(e){ if (e.name !== 'AbortError') toast('Erro ao restaurar: ' + e.message, 6000); }
     await ir('inicio');
   },
@@ -1590,7 +1614,7 @@ const A = {
     if (!(await lerAssinatura(t))) return;
     toast('Montando o pacote…', 8000);
     const arqs = []; const fotos = {};
-    const addFoto = async fid => { const f = await DB.get('fotos', fid); if (!f) return; const nome = 'fotos/' + fid + '.jpg'; arqs.push({nome, dados: new Uint8Array(await f.blob.arrayBuffer())}); fotos[fid] = {nome, w: f.w, h: f.h, em: f.tiradaEm || f.criadaEm, fd: f.fonteData || ''}; };
+    const addFoto = async fid => { const f = await DB.get('fotos', fid); if (!f) return; const nome = 'fotos/' + fid + '.jpg'; arqs.push({nome, dados: new Uint8Array(await f.blob.arrayBuffer())}); fotos[fid] = {nome, w: f.w, h: f.h, em: f.tiradaEm || f.criadaEm, fd: f.fonteData || '', sha: f.sha || ''}; };
     for (const r of Object.values(t.res)) for (const fid of r.f || []) await addFoto(fid);
     for (const s of t.sug) for (const fid of s.f || []) await addFoto(fid);
     const man = {tipo: 'devolucao', v: 1, vistoriaId: t.id, geradoEm: agora(), app: VERSAO_APP, resultados: t.res, sugestoes: t.sug, fotos, assinatura: t.ass ? {nome: t.ass.nome, png: t.ass.png, em: t.ass.em, decl: t.ass.decl} : null, aparelho: navigator.userAgent.slice(0, 120), local: t.local || null, iniciadaEm: t.iniciadaEm || null, fimEm: t.ass ? t.ass.em : agora()};
@@ -1652,7 +1676,8 @@ const C = {
       if (v.status === 'concluida') throw new Error('Esta vistoria já foi concluída.');
       if (v.status === 'recebida' && !confirm('Esta devolução já foi recebida. Substituir pela nova?')) return;
       let nf = 0;
-      for (const [fid, info] of Object.entries(man.fotos || {})) { const u8 = m.get(info.nome); if (!u8) throw new Error('Pacote incompleto: falta ' + info.nome + '.'); await DB.put('fotos', {id: fid, blob: new Blob([u8], {type: 'image/jpeg'}), w: info.w, h: info.h, origem: 'campo', vistoriaId: v.id, criadaEm: agora(), tiradaEm: info.em || null, fonteData: info.fd || ''}); nf++; }
+      let nDif = 0; for (const [fid, info] of Object.entries(man.fotos || {})) { const u8 = m.get(info.nome); if (!u8) throw new Error('Pacote incompleto: falta ' + info.nome + '.'); const hR = await sha256hex(u8); if (info.sha && info.sha !== hR) nDif++; await DB.put('fotos', Object.assign({id: fid, blob: new Blob([u8], {type: 'image/jpeg'}), w: info.w, h: info.h, sha: hR, origem: 'campo', vistoriaId: v.id, criadaEm: agora(), tiradaEm: info.em || null, fonteData: info.fd || ''}, info.sha ? {} : {hOrigem: 'recebida', hEm: agora()})); nf++; }
+      if (nDif) throw new Error(nDif + ' foto' + (nDif === 1 ? '' : 's') + ' do pacote não confere' + (nDif === 1 ? '' : 'm') + ' com a impressão digital gravada no celular. Peça ao vistoriador para gerar o pacote de novo.');
       v.assinatura = man.assinatura && man.assinatura.png && /^data:image\/png;base64,/.test(man.assinatura.png) ? man.assinatura : null;
       v.resultados = man.resultados || {}; v.sugestoes = (man.sugestoes || []).map(s => Object.assign({}, s, {decisao: null}));
       v.local = localOk(man.local); v.campoInicio = man.iniciadaEm || null; v.campoFim = man.fimEm || man.geradoEm || null;
@@ -1680,11 +1705,262 @@ const C = {
   async periodo(d, el){ const imv = await DB.get('imoveis', d.id); const antes = imv.periodicidade || 'anual'; if (antes === el.value) return; imv.periodicidade = el.value; await registrarMudanca(imv, 'periodo', 'Contrato', '', 'Periodicidade da vistoria: ' + PERIODOS[antes].n.toLowerCase() + ' → ' + PERIODOS[el.value].n.toLowerCase()); await salvarImovelAtual(imv); toast('Periodicidade alterada.'); await render(); },
   async restaurarZip(d, el){
     const arq = el.files[0]; if (!arq) return; if (!confirm('Restaurar substitui todos os dados deste aparelho. Continuar?')) return;
-    try { const m = await deszipar(arq); const dados = JSON.parse(new TextDecoder().decode(m.get('dados.json'))); const faltam = await restaurar(dados, async id => { const u = m.get('fotos/' + id + '.jpg'); return u ? new Blob([u], {type: 'image/jpeg'}) : null; }); toast('Restaurado.' + (faltam ? ' ' + faltam + ' fotos não encontradas.' : ''), 5000); }
+    try { const bk = await abrirBackup({zip: await deszipar(arq)}, ($('#rs-senha') || {}).value || ''); const faltam = await restaurar(bk.dados, bk.pegarFoto); toast('Restaurado.' + (faltam ? ' ' + faltam + ' fotos não encontradas.' : ''), 5000); }
     catch(e){ toast('Erro ao restaurar: ' + e.message, 6000); }
     await ir('inicio');
   }
 };
+
+/* ============ p2-13: integridade, backup cifrado, resposta do proprietário pelo link, painel e comprovante ============ */
+(function(){ const st = document.createElement('style'); st.textContent = `
+.hash{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:#EEF1F2;border-radius:5px;padding:1px 5px;word-break:break-all}
+.kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kpi button{all:unset;cursor:pointer;background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:2px;font-size:14.5px;line-height:1.3}
+.kpi button b{font-size:28px;font-family:Georgia,'Times New Roman',serif;line-height:1.1}
+.kpi button.w b{color:var(--warn)}.kpi button.r b{color:#a4302a}.kpi button.g b{color:var(--ok)}.kpi button.sel{border:2px solid var(--acc);padding:11px}
+.kpi button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pr13{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff}
+.ok13{background:#DDEEE4;border:1.5px solid var(--ok);border-radius:8px;padding:12px}.no13{background:#FBE3E1;border:1.5px solid #a4302a;border-radius:8px;padding:12px}
+.painel13{padding:14px 18px 0}`; document.head.appendChild(st); })();
+
+/* ---------- integridade: impressão digital (SHA-256) de fotos, PDFs e versões ---------- */
+// A foto ganha a impressão digital no momento em que é gravada (salvarFoto) e ela viaja no pacote de devolução.
+// Cada versão do laudo é selada com o hash do seu conteúdo encadeado ao selo da versão anterior.
+async function hashBlob(b){ return sha256hex(new Uint8Array(await b.arrayBuffer())); }
+const hCurto = h => h ? h.slice(0, 8) + '...' + h.slice(-8) : '';
+const hMeio = h => h ? h.slice(0, 4) + ' ' + h.slice(4, 8) + ' … ' + h.slice(-8, -4) + ' ' + h.slice(-4) : '';
+async function garantirHashFotos(ids){ const out = {};
+  for (const id of ids) { const f = await DB.get('fotos', id); if (!f || !f.blob) continue;
+    if (!f.sha) { f.sha = await hashBlob(f.blob); f.hOrigem = 'depois'; f.hEm = agora(); await DB.put('fotos', f); } out[id] = f.sha; }
+  return out; }
+const fotosDaVistoria = v => { const l = []; for (const c of v.comodos) for (const i of c.itens) for (const f of (((v.resultados || {})[i.id] || {}).f || [])) l.push(f); return l; };
+async function conteudoVersao(v){ const fh = await garantirHashFotos(fotosDaVistoria(v));
+  return JSON.stringify({id: v.id, imovelId: v.imovelId, tipo: v.tipo, versao: versaoDe(v),
+    comodos: v.comodos.map(c => [c.id, c.nome, c.itens.map(i => [i.id, i.nome, i.qtd])]),
+    resultados: Object.keys(v.resultados || {}).sort().map(k => { const r = v.resultados[k] || {}; return [k, r.e || '', r.q ?? null, r.o || '', (r.f || []).map(id => fh[id] || '')]; }),
+    retificacoes: (v.retificacoes || []).map(r => [r.id, r.versao, r.em])}); }
+async function hashVersao(v, ant){ return sha256hex(new TextEncoder().encode((ant || '') + '|' + await conteudoVersao(v))); }
+async function selarVersao(v){ v.cadeia = v.cadeia || []; const ver = versaoDe(v); if (v.cadeia.some(e => e.versao === ver)) return false;
+  const ant = v.cadeia.length ? v.cadeia[v.cadeia.length - 1].h : '';
+  v.cadeia.push(Object.assign({versao: ver, ant, h: await hashVersao(v, ant), em: agora()}, !v.cadeia.length && ver > 1 ? {inicio: true} : {})); return true; }
+async function verificarCadeia(v){ const c = v.cadeia || []; if (!c.length) return {ok: null};
+  for (let k = 1; k < c.length; k++) if (c[k].ant !== c[k - 1].h) return {ok: false, txt: 'o elo da versão ' + c[k].versao + ' não confere com a versão anterior'};
+  const u = c[c.length - 1]; if (u.versao !== versaoDe(v)) return {ok: false, txt: 'a versão ' + versaoDe(v) + ' ainda não foi selada'};
+  if (await hashVersao(v, u.ant) !== u.h) return {ok: false, txt: 'os dados da versão ' + u.versao + ' mudaram depois do selo'};
+  return {ok: true, n: c.length}; }
+let INTEG = {}; // resultado da conferência da corrente, por vistoria (preenchido ao montar a linha do tempo)
+async function prepararInteg(vs){ INTEG = {};
+  for (const v of vs) if (v.status === 'concluida') { const fs = fotosDaVistoria(v); let comH = 0; for (const id of fs) { const f = await DB.get('fotos', id); if (f && f.sha && f.hOrigem !== 'depois') comH++; }
+    INTEG[v.id] = Object.assign(await verificarCadeia(v), {fotos: fs.length, fotosNaHora: comH}); } }
+function integHTML(v){ const g = INTEG[v.id]; if (!g || v.status !== 'concluida') return '';
+  const ult = (v.pdfs || []).filter(p => p.versao === versaoDe(v)).slice(-1)[0]; const c = (v.cadeia || []);
+  const linhas = [];
+  if (ult) linhas.push(`Último PDF da versão ${versaoDe(v)} · SHA-256 <span class="hash">${hMeio(ult.h)}</span>`);
+  if (g.ok === true) linhas.push(`Selo da versão ${versaoDe(v)} <span class="hash">${hCurto(c[c.length - 1].h)}</span>${c.length > 1 ? ' · elo com a versão ' + c[c.length - 2].versao + ' <span class="hash">' + hCurto(c[c.length - 1].ant) + '</span>' : ''} · <span class="ok">✓ corrente íntegra</span>`);
+  else if (g.ok === false) linhas.push(`<span class="warn">⚠ Selo não confere: ${esc(g.txt)}.</span>`);
+  if (g.fotos) linhas.push(g.fotosNaHora === g.fotos ? `${g.fotos} foto${g.fotos === 1 ? '' : 's'} com impressão digital gravada ao fotografar` : `${g.fotos} fotos com impressão digital (${g.fotosNaHora} gravadas ao fotografar; as outras calculadas depois)`);
+  return linhas.length ? `<div class="small pilha" style="gap:2px;margin-top:4px" data-integ="${v.id}">${linhas.map(l => '<span>' + l + '</span>').join('')}<div><button class="btn btn-l" style="padding:0" data-a="ir" data-v="integridade">Conferir um PDF ou foto</button></div></div>` : ''; }
+async function registrarPdf(blob, alvo){ const h = await hashBlob(blob); alvo.push({h, em: agora(), tam: blob.size}); return h; }
+async function procurarHash(h){
+  const r = [];
+  for (const v of S.vistorias) { const imv = imvPorId(v.imovelId) || {nome: '?'};
+    for (const p of v.pdfs || []) if (p.h === h) { const env = (v.envios || []).filter(e => e.pdfH === h);
+      r.push({t: 'pdf', txt: `É o PDF do laudo da ${nomeTipo(v).toLowerCase()} do ${imv.nome}, versão ${p.versao}, gerado em ${dataHoraBR(p.em)}${env.length ? ' e enviado ao proprietário em ' + env.map(e => dataHoraBR(e.em) + ' (' + e.meio + ')').join(', ') : ''}.`}); } }
+  for (const imv of S.imoveis) for (const p of imv.anexosPdf || []) if (p.h === h) r.push({t: 'pdf', txt: `É o PDF do anexo do histórico do ${imv.nome} (contrato ${p.ct}), gerado em ${dataHoraBR(p.em)}.`});
+  for (const f of await DB.all('fotos')) { if (f.sha !== h) continue; const v = f.vistoriaId && S.vistorias.find(x => x.id === f.vistoriaId); const imv = v ? imvPorId(v.imovelId) : null;
+    if (f.tipo === 'comprovante') r.push({t: 'foto', txt: `É o comprovante de envio "${f.nome || ''}"${imv ? ' do ' + imv.nome : ''}, anexado em ${dataHoraBR(f.criadaEm)}.`});
+    else if (f.tipo === 'pdf') r.push({t: 'foto', txt: `É o PDF assinado "${f.nome || ''}"${imv ? ' do laudo do ' + imv.nome : ''}, guardado em ${dataHoraBR(f.criadaEm)}.`});
+    else { let onde = ''; if (v) for (const c of v.comodos) for (const i of c.itens) if ((((v.resultados || {})[i.id] || {}).f || []).includes(f.id)) onde = c.nome + ' · ' + i.nome;
+      r.push({t: 'foto', txt: `É a foto original${onde ? ' de ' + onde : ''}${v ? ' na ' + nomeTipo(v).toLowerCase() + ' do ' + imv.nome : ''}, tirada em ${dataHoraBR(f.tiradaEm || f.criadaEm)}${f.hOrigem === 'depois' ? ' (impressão digital calculada em ' + dataHoraBR(f.hEm) + ', não na hora da foto)' : ''}.`}); } }
+  return r; }
+
+/* ---------- backup cifrado (AES-GCM 256, chave derivada da senha; a senha não é gravada) ---------- */
+const MAG = [67, 70, 88, 49]; // "CFX1"
+async function chaveDeSenha(senha, salt, it){ const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name: 'PBKDF2', salt, iterations: it, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']); }
+async function cifrar(key, u8){ const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({name: 'AES-GCM', iv}, key, u8));
+  const out = new Uint8Array(16 + ct.length); out.set(MAG, 0); out.set(iv, 4); out.set(ct, 16); return out; }
+const ehCifrado = u8 => !!u8 && u8.length > 16 && MAG.every((b, i) => u8[i] === b);
+async function decifrar(key, u8){ return new Uint8Array(await crypto.subtle.decrypt({name: 'AES-GCM', iv: u8.subarray(4, 16)}, key, u8.subarray(16))); }
+const TESTE_CIFRA = 'ComoFicou Vistoria';
+async function cifraAtual(){ return (await DB.kv('cifra')) || null; }
+const arqChave = c => new TextEncoder().encode(JSON.stringify({formato: 'vistoria-chave', v: 1, salt: b64url(c.salt), it: c.it, teste: b64url(c.teste), criadaEm: c.desde}));
+async function chaveDoArquivo(u8, senha){ const j = JSON.parse(new TextDecoder().decode(u8)); if (j.formato !== 'vistoria-chave') throw new Error('Arquivo de chave inválido.');
+  const key = await chaveDeSenha(senha, deB64url(j.salt), j.it);
+  try { const t = new TextDecoder().decode(await decifrar(key, deB64url(j.teste))); if (t !== TESTE_CIFRA) throw 0; } catch(e){ throw new Error('Senha errada.'); }
+  return key; }
+async function lerTalvezCifrado(u8, key){ if (!ehCifrado(u8)) return u8; if (!key) throw new Error('Este backup é cifrado: digite a senha.'); return decifrar(key, u8); }
+async function arqDaPasta(dir, nome){ try { return new Uint8Array(await (await (await dir.getFileHandle(nome)).getFile()).arrayBuffer()); } catch(e){ return null; } }
+async function subPasta(dir, nome){ try { return await dir.getDirectoryHandle(nome); } catch(e){ return null; } }
+// Lê o backup de uma pasta ou de um .zip, cifrado ou não. Devolve {dados, pegarFoto(id) -> Uint8Array|null}.
+async function abrirBackup(fonte, senha){
+  let ler, fdir = null;
+  if (fonte.dir) { fdir = await subPasta(fonte.dir, 'fotos'); ler = n => arqDaPasta(fonte.dir, n); }
+  else ler = async n => fonte.zip.get(n) || null;
+  const lerFoto = async n => fonte.dir ? (fdir ? arqDaPasta(fdir, n) : null) : (fonte.zip.get('fotos/' + n) || null);
+  const ch = await ler('chave-backup.json'); let key = null;
+  const dadosC = fonte.dir ? await ler('vistoria-dados-ULTIMO.cfx') : await ler('dados.cfx');
+  if (dadosC) { if (!ch) throw new Error('Falta o arquivo chave-backup.json do backup.'); if (!senha) throw new Error('Este backup é cifrado: digite a senha.'); key = await chaveDoArquivo(ch, senha); }
+  const bruto = dadosC ? await decifrar(key, dadosC) : await ler(fonte.dir ? 'vistoria-dados-ULTIMO.json' : 'dados.json');
+  if (!bruto) throw new Error('Não encontrei os dados do backup.');
+  const dados = JSON.parse(new TextDecoder().decode(bruto));
+  const pegarFoto = async id => { const c = await lerFoto(id + '.cfx'); if (c) return lerTalvezCifrado(c, key); return lerFoto(id + '.jpg'); };
+  return {dados, pegarFoto, cifrado: !!dadosC}; }
+async function testarBackup(fonte, senha){
+  const {dados, pegarFoto, cifrado} = await abrirBackup(fonte, senha); let ok = 0, faltam = 0, erradas = 0;
+  for (const m of dados.fotos || []) { let u = null; try { u = await pegarFoto(m.id); } catch(e){ erradas++; continue; } if (!u) { faltam++; continue; }
+    if (m.sha && await sha256hex(u) !== m.sha) erradas++; else ok++; }
+  const r = {em: agora(), cifrado, geradoEm: dados.geradoEm, imoveis: (dados.imoveis || []).length, vistorias: (dados.vistorias || []).length, fotos: ok, faltam, erradas, ok: !faltam && !erradas};
+  await DB.kv('ultimoTesteRest', r); return r; }
+function cifraHTML(cf, temDir){
+  if (!cf) return `<div class="pilha" style="gap:8px;border-top:1px solid var(--line);padding-top:12px" id="cifra-card"><h3>Cifrar o backup</h3>
+    <p class="small">Os arquivos do backup passam a sair cifrados (AES-GCM de 256 bits). Sem a senha, ninguém abre: nem quem achar o pen drive nem quem acessar a nuvem.</p>
+    <div class="grade2"><label class="campo">Senha do backup (mínimo 8 caracteres)<input id="cf-s1" type="password" autocomplete="new-password"></label><label class="campo">Repita a senha<input id="cf-s2" type="password" autocomplete="new-password"></label></div>
+    <div><button class="btn" data-a="ligarCifra">Cifrar o backup</button></div>
+    <p class="small mut">A senha não fica gravada; só a chave, presa a este navegador. <b>Anote a senha</b>: sem ela não há como restaurar em outro aparelho.</p></div>`;
+  return `<div class="pilha" style="gap:8px;border-top:1px solid var(--line);padding-top:12px" id="cifra-card"><h3>Cifrar o backup</h3>
+    <div class="ok13 small">✓ Backup cifrado desde ${dataBR(cf.desde)}. Os arquivos .cfx só abrem com a senha.</div>
+    ${temDir ? `<p class="small mut">Arquivos de antes da cifra (fotos .jpg e dados .json) continuam na pasta até você apagar.</p><div class="linha" style="flex-wrap:wrap"><button class="btn btn-o" data-a="limparSemCifra">Apagar da pasta os arquivos sem cifra</button></div>` : ''}
+    <details><summary class="small">Trocar a senha</summary><div class="grade2" style="margin-top:8px"><label class="campo">Nova senha<input id="cf-s1" type="password" autocomplete="new-password"></label><label class="campo">Repita<input id="cf-s2" type="password" autocomplete="new-password"></label></div><div><button class="btn btn-o" data-a="ligarCifra">Trocar a senha e regravar o backup</button></div></details></div>`; }
+async function recuperacaoHTML(temDir){ const t = await DB.kv('ultimoTesteRest'); const dias = t ? diasCal(t.em) : null;
+  return `<div class="pilha" style="gap:8px;border-top:1px solid var(--line);padding-top:12px" id="recup-card"><h3>Recuperação</h3>
+    <p class="small">Último teste de restauração: <b>${t ? dataHoraBR(t.em) + (t.ok ? ' · deu certo' : ' · com problema') : 'nunca'}</b>${t ? ` <span class="small mut">(${t.imoveis} imóveis, ${t.vistorias} vistorias, ${t.fotos} fotos${t.faltam ? ', ' + t.faltam + ' faltando' : ''}${t.erradas ? ', ' + t.erradas + ' com erro' : ''})</span>` : ''}${t && dias >= 30 ? ' <span class="warn">· faça outro teste</span>' : ''}</p>
+    <label class="campo" style="max-width:320px">Senha do backup (se for cifrado)<input id="tr-senha" type="password" autocomplete="current-password"></label>
+    <div class="linha" style="flex-wrap:wrap">${temDir ? '<button class="btn btn-o" data-a="testarRest">Testar a restauração da pasta</button>' : ''}<label class="btn btn-o">Testar um .zip<input type="file" accept=".zip" class="hide" data-c="testarZip"></label></div>
+    <p class="small mut">Abre o backup com a senha, confere imóveis, vistorias e cada foto, e não muda nada neste aparelho. Faça a cada 30 dias.</p>
+    <details><summary class="small">Passo a passo para recuperar os dados num aparelho novo</summary><ol class="small" style="margin:8px 0 0;padding-left:20px;display:grid;gap:4px">
+      <li>Abra o app no Chrome ou no Edge do computador novo e escolha "Escritório".</li><li>Em Ajustes › Backup, digite a senha do backup no campo de restaurar.</li>
+      <li>Toque em "Restaurar de uma pasta de backup" e escolha a pasta (ou "Restaurar de um .zip").</li><li>Confira os imóveis e escolha de novo a pasta do backup automático.</li></ol></details></div>`; }
+
+/* ---------- resposta do proprietário pelo link (#m= ida, #mr= volta) ---------- */
+let MR = null;
+function foneDoTexto(t){ const m = String(t || '').match(/(\+?55\s*)?\(?\d{2}\)?\s*9?\d{4}[-\s.]?\d{4}/); if (!m) return ''; const d = m[0].replace(/\D/g, ''); return d.length === 10 || d.length === 11 ? '55' + d : d.length >= 12 && d.length <= 13 ? d : ''; }
+async function linkProprietario(v, imv, emp, prazoAte){
+  const est = id => { const r = (v.resultados || {})[id]; return r && r.e ? r.e : ''; };
+  const p = {t: 'prop', v: 1, vid: v.id, cod: await codigoLaudo(v), ver: versaoDe(v), imv: imv.nome, tipo: nomeTipo(v), dia: dataBR(v.recebidaEm || v.criadaEm), prazo: prazoAte,
+    emp: emp.nome || '', fone: foneDoTexto(emp.contato), prop: contratoInfo(imv, ctDe(v)).proprietario || '', c: v.comodos.map(c => [c.nome, c.itens.map(i => [i.nome, est(i.id)])])};
+  return baseURL() + '#m=' + await codificar(p); }
+const textoLinkProp = (url, W) => (W ? 'Para responder pelo celular (de acordo ou apontar itens), toque no link abaixo. Se ele não abrir, toque em "Ler mais" antes.' : 'Para responder pelo celular (de acordo ou apontar itens), abra o link:') + '\n\n' + url;
+async function registrarRespProp(p){
+  const v = await DB.get('vistorias', p.vid); if (!v) return {erro: 'Esta resposta é de um laudo que não está neste aparelho.'};
+  v.respostasLink = v.respostasLink || []; const chave = p.em + '|' + p.nome; if (v.respostasLink.includes(chave)) return {v, repetida: true};
+  const dia = diaLocal(p.em); const sobre = p.ver !== versaoDe(v) ? ' (resposta sobre a versão ' + p.ver + ')' : '';
+  if (p.r === 'acordo') v.confirmacao = {dia, meio: 'Link do app', texto: 'De acordo, por ' + p.nome + sobre, em: p.em, link: true};
+  else { const linhas = (p.it || []).map(x => x[0] + ' › ' + x[1] + ': ' + x[2]); if (p.g) linhas.push('Outros pontos: ' + p.g);
+    v.manifestacoes = (v.manifestacoes || []).concat({id: uid(), dia, meio: 'Link do app', texto: linhas.join('\n') + sobre, itens: p.it || [], nome: p.nome, status: 'aberta', em: p.em, link: true}); }
+  v.respostasLink.push(chave); await DB.put('vistorias', v); await backupAuto(); return {v}; }
+async function colarResposta(txt){ const m = String(txt || '').match(/#mr=([A-Za-z0-9_.\-]+)/); if (!m) throw new Error('Não encontrei o link da resposta na mensagem colada.');
+  const p = await decodificar(m[1]); if (!p || p.t !== 'propResp') throw new Error('O link colado não é uma resposta de laudo.'); return registrarRespProp(p); }
+
+/* ---------- painel de acompanhamento ---------- */
+const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 86400000);
+function aceiteDia(v, e){ const ap = assValidas(v).find(a => a.papel === 'prop'); if (ap) return ap.dia; if (v.confirmacao && v.confirmacao.dia >= e.dia) return v.confirmacao.dia; return e.prazoAte; }
+function painelDados(){ const hoje = diaLocal(), mes = hoje.slice(0, 7); const L = {agu: [], man: [], vence: [], atr: [], ok: [], campo: []};
+  for (const imv of S.imoveis) {
+    const sp = entradaConcluida(imv.id) ? situacaoPeriodica(imv) : null; if (sp && sp.cls === 'bad') L.atr.push({imv, txt: sp.txt});
+    const vc = emCampo(imv.id); if (vc) L.campo.push({imv, v: vc, txt: vc.status === 'em_campo' ? nomeTipo(vc) + ' em campo' : 'Devolução recebida, a conferir'});
+    for (const v of vistoriasDe(imv.id)) { const s = situacaoEnvio(v); if (!s) continue; const e = v.envios.slice(-1)[0];
+      if ((v.manifestacoes || []).some(m => m.status === 'aberta')) L.man.push({imv, v, s});
+      else if (s.aguarda) { const n = diasEntre(hoje, e.prazoAte); L.agu.push({imv, v, s, n}); if (n <= 7) L.vence.push({imv, v, s, n}); }
+      else if (s.cls === 'g') { const d = aceiteDia(v, e); if (d && d.slice(0, 7) === mes) L.ok.push({imv, v, s}); } } }
+  return L; }
+const PAINEL = [['agu', 'w', 'Aguardando confirmação ou prazo'], ['man', 'r', 'Manifestação em aberto'], ['vence', 'w', 'Prazos que vencem em 7 dias'], ['atr', 'r', 'Periódica atrasada'], ['ok', 'g', 'Aceitos no mês (de acordo ou sem objeção)'], ['campo', '', 'Laudos em campo ou a conferir']];
+function painelHTML(f, sel){ if (!S.imoveis.length) return ''; const L = painelDados(); if (!Object.values(L).some(x => x.length) && !f) return '';
+  return `<section class="painel13" aria-label="Acompanhamento dos laudos" id="painel"><h2 style="margin:0 0 8px">Acompanhamento dos laudos</h2><div class="kpi">${PAINEL.map(([k, c, t]) => `<button class="${c} ${f === k ? 'sel' : ''}" data-a="ir" data-v="carteira" data-f="${f === k ? '' : k}" ${sel ? `data-id="${sel.id}"` : ''} data-k="${k}" aria-pressed="${f === k}"><b>${L[k].length}</b>${t}</button>`).join('')}</div>
+    <p class="small mut" style="margin:6px 0 0">Toque num número para ver a lista. Contado neste aparelho, pelos registros da linha do tempo.</p></section>`; }
+function painelLista(f, sel){ const L = painelDados()[f] || []; const t = (PAINEL.find(x => x[0] === f) || [])[2] || '';
+  const item = x => `<button class="pr13" data-a="ir" data-v="carteira" data-id="${x.imv.id}" data-aba="linha"><span><b>${esc(x.imv.nome)}</b>${x.v ? ' · ' + esc(nomeTipo(x.v).toLowerCase()) + ' de ' + dataBR(x.v.recebidaEm || x.v.criadaEm) : ''}</span>
+    ${x.s ? `<span><span class="tag ${x.s.cls}">${esc(x.s.txt)}</span>${x.n != null && x.n <= 7 ? ` <span class="small" style="color:#a4302a">${x.n === 0 ? 'vence hoje' : 'vence em ' + x.n + ' dia' + (x.n === 1 ? '' : 's')}</span>` : ''}</span>` : `<span class="small">${esc(x.txt)}</span>`}</button>`;
+  return `<div class="card pilha" id="painel-lista"><h3 style="margin:0">${esc(t)} (${L.length})</h3>${L.map(item).join('') || '<p class="small mut">Nada aqui agora.</p>'}
+    <div><button class="btn btn-o" data-a="ir" data-v="carteira" ${sel ? `data-id="${sel.id}"` : ''}>Fechar a lista</button></div></div>`; }
+
+/* ---------- comprovante de envio ---------- */
+async function guardarComprovante(f, vid){ const id = 'cmp-' + uid(); const blob = new Blob([f], {type: f.type || 'application/octet-stream'});
+  const h = await hashBlob(blob); await DB.put('fotos', {id, blob, tipo: 'comprovante', nome: f.name, vistoriaId: vid, criadaEm: agora(), sha: h}); return {id, nome: f.name, h, tam: blob.size}; }
+const cmpHTML = l => (l || []).map(c => `<button class="btn btn-l" style="padding:0 6px 0 0" data-a="abrirArquivo" data-id="${c.id}">📎 ${esc(c.nome)}</button>`).join('');
+
+Object.assign(VIEWS, {
+  async integridade(){
+    const r = INTEG_RES;
+    return `${await topo()}<div class="wrap" style="max-width:720px"><div class="pilha">${voltar('carteira')}
+      <h1>Conferir um PDF ou foto</h1>
+      <div class="card pilha"><p class="small">Escolha o arquivo que alguém apresentou como laudo, anexo, comprovante ou foto da vistoria. O app calcula a impressão digital (SHA-256) e procura nos registros deste aparelho. Nada é enviado para a internet.</p>
+        <div><label class="btn">Escolher arquivo<input type="file" class="hide" data-c="conferirArq"></label></div>
+        ${r ? `<p class="small">Arquivo: <b>${esc(r.nome)}</b> · ${bytes(r.tam)}<br>SHA-256 <span class="hash">${r.h}</span></p>${r.achou.length ? r.achou.map(a => `<div class="ok13 small"><b>✓ Confere.</b> ${esc(a.txt)}</div>`).join('') : `<div class="no13 small"><b>✗ Não confere.</b> Este arquivo não é nenhum PDF ou foto registrado neste aparelho. Pode ter sido alterado, ser outra versão ou ter sido gerado em outro aparelho. Compare com o PDF da linha do tempo.</div>`}` : ''}</div>
+      <div class="card pilha"><h3>Como funciona</h3><p class="small">Cada foto ganha a impressão digital no momento em que é tirada; cada PDF gerado tem a sua registrada no app e na linha do tempo. Mudar um único ponto do arquivo muda a impressão digital inteira.</p>
+        <p class="small mut">O PDF do laudo traz cópias reduzidas das fotos: para conferir uma foto, use o arquivo original guardado pela administradora (no app ou no backup), não a imagem tirada do PDF.</p></div></div></div>`;
+  },
+  async proprietario(p){
+    if (p.erro || !MR) return `<div class="estreito pilha" style="padding-top:22px"><h1>Link do laudo</h1><div class="aviso">${esc(p.erro || 'Abra de novo o link que recebeu pelo WhatsApp.')}</div></div>`;
+    const d = MR.d; const venceu = diaLocal() > d.prazo;
+    const topoP = `<span class="small mut">${d.emp ? 'Laudo enviado por ' + esc(d.emp) : 'Laudo de vistoria'}</span><h1 style="margin:0">${esc(d.imv)} · ${esc(d.tipo.toLowerCase())}</h1>
+      <p class="small" style="margin:0">Feita em ${esc(d.dia)} · código do laudo <b>${esc(d.cod)}</b> · versão ${d.ver} · prazo até <b>${dataDia(d.prazo)} às 23h59</b></p>${venceu ? '<div class="aviso small">O prazo terminou, mas você ainda pode responder. A administradora vê a data da sua resposta.</div>' : ''}`;
+    if (MR.enviado) return `<div class="estreito pilha" style="padding-top:18px">${topoP}<div class="card pilha" id="mr-pronto"><h3>Falta mandar a resposta</h3>
+      <p class="small">Sua resposta foi montada. Mande para a administradora pelo WhatsApp (ou copie e cole no e-mail).</p>
+      <a class="btn" id="mr-wa" href="${esc('https://wa.me/' + (d.fone || '') + '?text=' + encodeURIComponent(MR.enviado.texto))}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+      <button class="btn btn-o" data-a="mrCopiar">Copiar a resposta</button><button class="btn btn-l" data-a="mrRefazer">Voltar e mudar</button>
+      <pre style="white-space:pre-wrap;font:inherit;font-size:13.5px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;overflow-wrap:anywhere;word-break:break-all" id="mr-texto">${esc(MR.enviado.texto)}</pre></div></div>`;
+    const c = d.c[MR.ci] || ['', []];
+    const nomeCampo = `<label class="campo">Seu nome completo<input id="mr-nome" value="${esc(MR.nome || '')}"></label>`;
+    let corpo = `<div class="card pilha"><h3 style="margin:0">Você está de acordo com o laudo?</h3><button class="btn ${MR.modo === 'acordo' ? '' : 'btn-o'}" data-a="mrModo" data-v="acordo">Estou de acordo</button><button class="btn ${MR.modo === 'itens' ? '' : 'btn-o'}" data-a="mrModo" data-v="itens">Quero apontar itens</button></div>`;
+    if (MR.modo === 'acordo') corpo += `<div class="card pilha">${nomeCampo}<label class="linha" style="gap:8px;align-items:flex-start"><input type="checkbox" id="mr-ok" style="width:20px;height:20px;flex:none;margin-top:2px"><span class="small">Li o laudo da ${esc(d.tipo.toLowerCase())} do ${esc(d.imv)} (código ${esc(d.cod)}, versão ${d.ver}) e concordo com o estado e o inventário registrados.</span></label><button class="btn" data-a="mrEnviar">Montar a minha resposta</button></div>`;
+    if (MR.modo === 'itens') corpo += `<div class="card pilha"><h3 style="margin:0">Itens que você aponta (${MR.itens.length})</h3>
+      ${MR.itens.map((x, k) => `<div class="pr13" style="cursor:default"><span class="small"><b>${esc(x[0])} › ${esc(x[1])}</b>: ${esc(x[2])}</span><button class="btn btn-l" style="padding:0;align-self:flex-start" data-a="mrTirar" data-k="${k}">tirar</button></div>`).join('')}
+      <label class="campo">Cômodo<select data-c="mrComodo">${d.c.map((cc, k) => `<option value="${k}" ${k === MR.ci ? 'selected' : ''}>${esc(cc[0])}</option>`).join('')}</select></label>
+      <label class="campo">Item<select id="mr-item">${c[1].map((it, k) => `<option value="${k}">${esc(it[0])}${it[1] ? ' · ' + esc(it[1]) : ''}</option>`).join('')}</select></label>
+      <label class="campo">O que está diferente<textarea id="mr-txt" rows="2" placeholder="Ex.: o risco perto da janela já existia."></textarea></label>
+      <div><button class="btn btn-o" data-a="mrAdd">Incluir este item</button></div>
+      <label class="campo">Algo que não está na lista? (opcional)<textarea id="mr-geral" rows="2">${esc(MR.geral || '')}</textarea></label>
+      <p class="small mut" style="margin:0">Fotos: mande pelo WhatsApp junto com a resposta; elas não cabem no link.</p>${nomeCampo}
+      <button class="btn" data-a="mrEnviar">Montar a minha resposta</button></div>`;
+    return `<div class="estreito pilha" style="padding-top:18px">${topoP}${corpo}<p class="small mut">Página aberta pelo link da mensagem. Nada fica guardado neste celular e nada é enviado sozinho: você manda a resposta pelo WhatsApp no passo seguinte.</p></div>`;
+  }
+});
+let INTEG_RES = null;
+Object.assign(A, {
+  async abrirArquivo(d){ const f = await DB.get('fotos', d.id); if (!f) { toast('Arquivo não encontrado neste aparelho.'); return; } baixar(f.blob, f.nome || (d.id + '.bin')); },
+  async colarRespProp(){ try { const r = await colarResposta(($('#rs-cola') || {}).value); if (r.erro) { toast(r.erro, 6000); return; } toast(r.repetida ? 'Esta resposta já estava registrada.' : 'Resposta do proprietário registrada na linha do tempo.', 5000); await ir('carteira', {id: r.v.imovelId, aba: 'linha'}); } catch(e){ toast(e.message || 'Link inválido.', 6000); } },
+  async ligarCifra(){ const s1 = ($('#cf-s1') || {}).value || '', s2 = ($('#cf-s2') || {}).value || '';
+    if (s1.length < 8) { toast('A senha precisa ter pelo menos 8 caracteres.', 5000); return; } if (s1 !== s2) { toast('As duas senhas não são iguais.', 5000); return; }
+    const salt = crypto.getRandomValues(new Uint8Array(16)), it = 210000; const key = await chaveDeSenha(s1, salt, it); const teste = await cifrar(key, new TextEncoder().encode(TESTE_CIFRA));
+    await DB.kv('cifra', {key, salt, it, teste, desde: agora()}); await DB.kv('fotosNoBackup', {});
+    const dir = await DB.kv('backupDir'); let r = null; if (dir) { try { r = await fazerBackup(true); } catch(e){ toast('Cifra ligada, mas o backup falhou: ' + e.message, 6000); await render(); return; } }
+    toast(r ? 'Backup cifrado gravado na pasta (' + r.novas + ' fotos).' : 'Cifra ligada. O próximo backup sai cifrado.', 5000); await render(); },
+  async limparSemCifra(){ const dir = await DB.kv('backupDir'); if (!dir || !(await permissaoPasta(dir, true))) { toast('Sem acesso à pasta.'); return; }
+    const alvos = []; for await (const [n, h] of dir.entries()) if (h.kind === 'file' && /^vistoria-dados-.*\.json$/.test(n)) alvos.push([dir, n]);
+    const fdir = await subPasta(dir, 'fotos'); if (fdir) for await (const [n, h] of fdir.entries()) if (h.kind === 'file' && /\.jpg$/.test(n)) alvos.push([fdir, n]);
+    if (!alvos.length) { toast('Não há arquivos sem cifra na pasta.'); return; }
+    if (!confirm('Apagar da pasta ' + alvos.length + ' arquivos sem cifra (fotos .jpg e dados .json antigos)? Os arquivos cifrados ficam. Não dá para desfazer.')) return;
+    let n = 0; for (const [d, nome] of alvos) { try { await d.removeEntry(nome); n++; } catch(e){} } toast(n + ' arquivos sem cifra apagados.', 5000); await render(); },
+  async testarRest(){ const dir = await DB.kv('backupDir'); if (!dir || !(await permissaoPasta(dir, true))) { toast('Sem acesso à pasta do backup.'); return; }
+    try { toast('Testando o backup…', 15000); const r = await testarBackup({dir}, ($('#tr-senha') || {}).value || ''); toast(r.ok ? 'Teste concluído: o backup abre e todas as ' + r.fotos + ' fotos conferem.' : 'Teste com problema: ' + r.faltam + ' fotos faltando, ' + r.erradas + ' com erro.', 7000); }
+    catch(e){ toast('O teste falhou: ' + e.message, 7000); } await render(); },
+  async mrModo(d){ guardarMR(); MR.modo = d.v; await render(); },
+  async mrAdd(){ guardarMR(); const c = MR.d.c[MR.ci]; const it = c && c[1][parseInt(($('#mr-item') || {}).value, 10) || 0]; const t = (($('#mr-txt') || {}).value || '').trim();
+    if (!it) return; if (!t) { toast('Escreva o que está diferente.'); return; } MR.itens.push([c[0], it[0], t]); await render(); },
+  async mrTirar(d){ guardarMR(); MR.itens.splice(parseInt(d.k, 10), 1); await render(); },
+  async mrEnviar(){ guardarMR(); const nome = (MR.nome || '').trim();
+    if (nome.split(/\s+/).filter(Boolean).length < 2) { toast('Escreva o seu nome completo.'); return; }
+    if (MR.modo === 'acordo' && !($('#mr-ok') || {}).checked) { toast('Marque a declaração para confirmar.'); return; }
+    if (MR.modo === 'itens' && !MR.itens.length && !(MR.geral || '').trim()) { toast('Inclua pelo menos um item ou escreva o que não está na lista.'); return; }
+    const d = MR.d; const em = agora(); const resp = {t: 'propResp', v: 1, vid: d.vid, cod: d.cod, ver: d.ver, r: MR.modo, it: MR.modo === 'itens' ? MR.itens : [], g: MR.modo === 'itens' ? (MR.geral || '').trim() : '', nome, em};
+    const url = baseURL() + '#mr=' + await codificar(resp);
+    const corpo = MR.modo === 'acordo' ? 'Estou de acordo com o laudo.' : MR.itens.map(x => '• ' + x[0] + ' › ' + x[1] + ': ' + x[2]).join('\n') + (resp.g ? '\n• Outros pontos: ' + resp.g : '');
+    MR.enviado = {url, texto: 'Resposta ao laudo da ' + d.tipo.toLowerCase() + ' do ' + d.imv + ' (código ' + d.cod + ', versão ' + d.ver + ')\n\n' + corpo + '\n\n' + nome + ', ' + dataHoraBR(em) + '\n\nPara a administradora registrar no app: ' + url};
+    await render(); window.scrollTo(0, 0); },
+  async mrCopiar(){ try { await navigator.clipboard.writeText(MR.enviado.texto); toast('Resposta copiada.'); } catch(e){ prompt('Copie a resposta:', MR.enviado.texto); } },
+  async mrRefazer(){ MR.enviado = null; await render(); }
+});
+function guardarMR(){ if (!MR) return; const n = $('#mr-nome'); if (n) MR.nome = n.value; const g = $('#mr-geral'); if (g) MR.geral = g.value; }
+Object.assign(C, {
+  async conferirArq(d, el){ const f = el.files[0]; if (!f) return; toast('Calculando…'); const h = await hashBlob(f); await recarregar(); INTEG_RES = {nome: f.name, tam: f.size, h, achou: await procurarHash(h)}; await render(); },
+  async testarZip(d, el){ const f = el.files[0]; if (!f) return; try { toast('Testando o backup…', 15000); const r = await testarBackup({zip: await deszipar(f)}, ($('#tr-senha') || {}).value || ''); toast(r.ok ? 'Teste concluído: o backup abre e todas as ' + r.fotos + ' fotos conferem.' : 'Teste com problema: ' + r.faltam + ' fotos faltando, ' + r.erradas + ' com erro.', 7000); } catch(e){ toast('O teste falhou: ' + e.message, 7000); } await render(); },
+  async envCmp(d, el){ ENV.cmp = ENV.cmp || []; for (const f of el.files) ENV.cmp.push(await guardarComprovante(f, ENV.vid)); toast('Comprovante anexado.'); await render(); },
+  async cmpDepois(d, el){ const v = await DB.get('vistorias', d.vid); const e = (v.envios || []).find(x => x.id === d.eid); if (!e) return;
+    for (const f of el.files) { e.comprovantes = (e.comprovantes || []).concat(await guardarComprovante(f, v.id)); }
+    await DB.put('vistorias', v); await backupAuto(); toast('Comprovante anexado ao envio.'); await render(); },
+  async mrComodo(d, el){ guardarMR(); MR.ci = parseInt(el.value, 10) || 0; await render(); }
+});
 
 /* ============ Laudo em PDF ============ */
 function carregarJsPDF(){ return window.jspdf ? Promise.resolve() : new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'jspdf.umd.min.js'; s.onload = ok; s.onerror = () => erro(new Error('jsPDF indisponível')); document.head.appendChild(s); }); }
@@ -1692,6 +1968,7 @@ async function fotoPDF(fid){ const f = await DB.get('fotos', fid); if (!f) retur
 async function gerarLaudo(vid, opt = {}){
   await carregarJsPDF(); await recarregar();
   const v = await DB.get('vistorias', vid); const imv = await DB.get('imoveis', v.imovelId); const {ref, linhas} = comparar(v, imv);
+  if (v.status === 'concluida') await selarVersao(v);
   const propLaudo = contratoInfo(imv, ctDe(v)).proprietario || '';
   const emp = (await DB.kv('empresa')) || {}; const cfg = await cfgLaudo();
   const rets = v.retificacoes || []; const ver = versaoDe(v); const retDe = id => rets.slice().reverse().find(r => r.itens.some(it => it.id === id));
@@ -1859,6 +2136,17 @@ async function gerarLaudo(vid, opt = {}){
     y += 18; }
   precisa(16); fonte(8.5, 'n'); cor(mut);
   doc.text(doc.splitTextToSize('Fotos com a data e a hora em que foram tiradas: pela câmera do app, a hora do disparo; da galeria do celular, a data gravada pela câmera. Quando essa informação não existe, aparece "data do arquivo". ' + (v.assinatura ? 'A assinatura do vistoriador foi feita na tela do celular dele e não é assinatura com certificado digital.' + (cfg.linhas && faltaLin.length ? ' As linhas em branco são para assinar à mão.' : '') : 'O laudo não tem certificado digital.') + (assV.some(a => a.forma === 'tela') ? ' Assinaturas feitas na tela são eletrônicas simples, sem certificado digital.' : '') + (assV.some(a => a.forma !== 'tela') ? ' As assinaturas feitas fora do app ficam no PDF assinado, e é nele que se conferem (a do gov.br, em validar.iti.gov.br).' : '') + ' Código do laudo ' + codL + ' · versão ' + versaoDe(v) + '.', L), M, y);
+  { // quadro de integridade (p2-13): selo da versão e impressão digital de cada foto original
+    const fs = fotosDaVistoria(v); const fh = await garantirHashFotos(fs); const cad = v.cadeia || []; const sel = cad.find(e => e.versao === ver);
+    const rot = []; for (const c of v.comodos) for (const i of c.itens) ((((v.resultados || {})[i.id] || {}).f) || []).forEach((fid, k, arr) => rot.push([c.nome + ' · ' + i.nome + (arr.length > 1 ? ' ' + (k + 1) : ''), fh[fid] || '']));
+    y += 14; precisa(34); fonte(8, 'b'); cor(acc); doc.text('INTEGRIDADE', M, y, {charSpace: 0.35}); y += 5;
+    fonte(8.5, 'n'); cor(ink);
+    const ps = [doc.splitTextToSize('Código do laudo ' + codL + ' · versão ' + ver + (sel ? ' · selo desta versão (SHA-256) ' + hCurto(sel.h) + (sel.ant ? ' · elo com a versão anterior ' + hCurto(sel.ant) : '') : '') + '.', L),
+      doc.splitTextToSize('Impressão digital (SHA-256) de cada foto original guardada pela administradora' + (fs.length ? ', gravada no momento em que a foto foi tirada' : '') + '. Este PDF traz cópias reduzidas das fotos; para conferir uma foto, use o arquivo original. A impressão digital deste PDF fica registrada no app e na mensagem de envio.', L)];
+    for (const l of ps) { precisa(l.length * 3.8 + 2); doc.text(l, M, y); y += l.length * 3.8 + 1.5; }
+    y += 1.5; const cw = L / 2; fonte(7, 'n');
+    for (let k = 0; k < rot.length; k += 2) { precisa(4); for (let j = 0; j < 2 && k + j < rot.length; j++) { const [t, h] = rot[k + j]; const x = M + j * cw; cor(ink); doc.text(doc.splitTextToSize(t, cw - 34)[0], x, y); cor(mut); doc.text(hCurto(h), x + cw - 3, y, {align: 'right'}); } y += 3.6; }
+  }
 
   /* ---------- cabeçalho e rodapé em todas as páginas ---------- */
   const np = doc.getNumberOfPages();
@@ -1875,8 +2163,9 @@ async function gerarLaudo(vid, opt = {}){
     doc.text('Página ' + k + ' de ' + np, W - M, H - 10.5, {align: 'right'});
   }
   const blob = doc.output('blob'); const nome = 'laudo-' + slug(imv.nome) + '-' + v.tipo + (ver > 1 ? '-versao' + ver : '') + '-' + hojeArq() + '.pdf';
+  const hPdf = await hashBlob(blob); v.pdfs = (v.pdfs || []).concat({h: hPdf, em: agora(), versao: ver, nome, tam: blob.size});
   v.medidas.pdf = blob.size; await DB.put('vistorias', v); await medir('Laudo em PDF', blob.size, imv.nome + ' · ' + np + ' páginas · ' + nFotos + ' fotos');
-  if (opt.blob) return {blob, nome};
+  if (opt.blob) return {blob, nome, h: hPdf};
   baixar(blob, nome); toast('PDF gerado: ' + bytes(blob.size) + ', ' + np + ' páginas.', 5000); await render();
 }
 
@@ -2111,7 +2400,9 @@ async function gerarAnexo(imovelId, n, opt = {}){
   }
   const blob = doc.output('blob');
   await medir('Anexo do histórico em PDF', blob.size, imv.nome + ' · contrato ' + n + ' · ' + vs.length + ' vistorias · ' + lista.length + ' itens que mudaram · ' + np + ' páginas');
-  const nomeA = 'anexo-historico-' + slug(imv.nome) + '-contrato' + n + '-' + hojeArq() + '.pdf'; if (opt.blob) return {blob, nome: nomeA};
+  const nomeA = 'anexo-historico-' + slug(imv.nome) + '-contrato' + n + '-' + hojeArq() + '.pdf';
+  const hA = await hashBlob(blob); const imvA = await DB.get('imoveis', imv.id); imvA.anexosPdf = (imvA.anexosPdf || []).concat({h: hA, em: agora(), ct: n, nome: nomeA, tam: blob.size}); await DB.put('imoveis', imvA);
+  if (opt.blob) return {blob, nome: nomeA, h: hA};
   baixar(blob, nomeA);
   toast('Anexo gerado: ' + bytes(blob.size) + ', ' + np + ' páginas.', 5000);
 }
@@ -2134,6 +2425,11 @@ async function tratarHash(){
   const h = location.hash.slice(1); if (!h) return false;
   history.replaceState(null, '', location.pathname);
   if (h.startsWith('v=')) { await receberTarefa(h.slice(2)); return true; }
+  if (h.startsWith('m=')) { try { const d = await decodificar(h.slice(2)); if (!d || d.t !== 'prop') throw Object.assign(new Error('formato'), {got: h.length}); MR = {d, itens: [], modo: '', nome: d.prop || '', ci: 0, geral: ''}; await ir('proprietario', {}); }
+    catch(e){ MR = null; await ir('proprietario', {erro: erroLink(e).replace('Peça ao escritório', 'Peça à administradora')}); } return true; }
+  if (h.startsWith('mr=')) { try { const pR = await decodificar(h.slice(3)); if (!pR || pR.t !== 'propResp') throw new Error('formato'); const r = await registrarRespProp(pR);
+      if (r.erro) { toast(r.erro, 7000); return false; } toast(r.repetida ? 'Esta resposta já estava registrada.' : 'Resposta do proprietário registrada na linha do tempo.', 5000); await ir('carteira', {id: r.v.imovelId, aba: 'linha'}); return true; }
+    catch(e){ toast('O link da resposta está incompleto. Peça ao proprietário para mandar de novo, ou cole a mensagem em "Registrar manifestação".', 7000); return false; } }
   if (h.startsWith('r=')) {
     const [id, cod] = h.slice(2).split('.'); const t = await DB.get('tarefas', id);
     if (!t) { toast('Recibo recebido. Esta vistoria não está neste aparelho.', 6000); return false; }
@@ -2166,6 +2462,7 @@ window.addEventListener('hashchange', () => tratarHash());
     let pend = null; try { pend = localStorage.getItem('vv-foto-pendente'); localStorage.removeItem('vv-foto-pendente'); } catch(e){}
     if (S.papel === 'campo' && pend && Date.now() - Number(pend) < 15 * 60e3) toast('O celular fechou o navegador antes de salvar a foto. Tente de novo pelo botão Câmera.', 8000);
   }
+  if (S.papel === 'escritorio' && await cifraAtual()) { const t = await DB.kv('ultimoTesteRest'); if (!t || diasCal(t.em) >= 30) setTimeout(() => toast(t ? 'Faz ' + diasCal(t.em) + ' dias do último teste de restauração. Teste em Ajustes › Backup.' : 'Faça um teste de restauração do backup em Ajustes › Backup.', 6000), 6500); }
   if (S.papel === 'escritorio') { const dias = await diasSemBackup(); const nImv = (await DB.all('imoveis')).length; if (nImv && (dias == null || dias >= 3)) toast(dias == null ? 'Nenhum backup feito ainda. Vá em Ajustes.' : dias + ' dias sem backup. Vá em Ajustes.', 6000); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     try {

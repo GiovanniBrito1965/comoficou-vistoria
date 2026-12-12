@@ -1,5 +1,5 @@
 // Service worker do App Vistoria. Suba VERSAO a cada publicação.
-const VERSAO = 'vv-p2-14';
+const VERSAO = 'vv-p2-15';
 const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './jspdf.umd.min.js',
   './inter-latin-400-normal.woff2', './inter-latin-500-normal.woff2', './inter-latin-600-normal.woff2',
   './source-serif-4-latin-400-normal.woff2', './source-serif-4-latin-500-normal.woff2', './source-serif-4-latin-600-normal.woff2',
